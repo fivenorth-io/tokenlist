@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "network": "testnet",
+  "assetKey": "BTC0",
+  "adminParty": "rails-btc0-test::12203e0e6e96dd2b0a57e22214dea80cbadfd083a6814834351a4e551c6950dca595",
+  "instrumentId": "BTC0",
+  "issuerName": "onRails",
+  "name": "BTC0",
+  "symbol": "BTC0",
+  "decimals": 10,
+  "logo": "assets/logo.png",
+  "website": "https://btc0.network/integration/token-identity",
+  "registryUrl": "https://api.utilities.digitalasset-staging.com/api/token-standard/v0/registrars/rails-btc0-test::12203e0e6e96dd2b0a57e22214dea80cbadfd083a6814834351a4e551c6950dca595/registry",
+  "wallet": {
+    "enabled": true,
+    "visibleByDefault": true
+  },
+  "data": {
+    "listed": false
+  },
+  "pricing": {
+    "type": "reference",
+    "sources": [
+      {
+        "provider": "coinmarketcap",
+        "providerAssetId": "1",
+        "multiplier": "1"
+      },
+      {
+        "provider": "coingecko",
+        "providerAssetId": "bitcoin",
+        "multiplier": "1"
+      }
+    ]
+  }
+}
