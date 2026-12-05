@@ -5,7 +5,7 @@
   "adminParty": "rails-btc0::1220b7f10884eac21883edfcf82afffc62a7de3b13041419994686ff37dc6ea603c8",
   "instrumentId": "BTC0",
   "issuerName": "onRails",
-  "name": "BTC0",
+  "name": "BTC0 (old)",
   "symbol": "BTC0",
   "decimals": 10,
   "logo": "assets/logo.png",
@@ -13,7 +13,7 @@
   "registryUrl": "https://api.utilities.digitalasset.com/api/token-standard/v0/registrars/rails-btc0::1220b7f10884eac21883edfcf82afffc62a7de3b13041419994686ff37dc6ea603c8/registry",
   "wallet": {
     "enabled": true,
-    "visibleByDefault": true
+    "visibleByDefault": false
   },
   "data": {
     "listed": false
