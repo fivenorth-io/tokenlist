@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "network": "testnet",
+  "assetKey": "LOOP",
+  "adminParty": "fivenorth-testnet-1::12202621a269502e74d997037e3a08f0a80f14114797b2340f9e8a2c029fc02b7890",
+  "instrumentId": "LOOP",
+  "issuerName": "Loop",
+  "name": "LOOP",
+  "symbol": "LOOP",
+  "decimals": 10,
+  "logo": "assets/loop.png",
+  "website": "https://issuer.testnet.looptech.io/",
+  "registryUrl": "https://api.utilities.digitalasset-staging.com/api/token-standard/v0/registrars/fivenorth-testnet-1::12202621a269502e74d997037e3a08f0a80f14114797b2340f9e8a2c029fc02b7890/registry",
+  "wallet": {
+    "enabled": true,
+    "visibleByDefault": true
+  },
+  "data": {
+    "listed": true
+  },
+  "pricing": {
+    "type": "direct",
+    "sources": [
+      {
+        "provider": "issuer",
+        "providerAssetId": "testnet:loop-nav",
+        "kind": "nav",
+        "maxAge": 86400
+      }
+    ]
+  },
+  "issuerKeys": [
+    {
+      "kid": "loop-testnet-2026-12",
+      "publicKey": "3056301006072a8648ce3d020106052b8104000a03420004a1ebdfba1cbb712e2653fb94d099d667ffe76225e4a2e775dba746bb7ae7ed3ccf99935887f3c85689f6bcd43b1faaca3add7bf771e5f105ed20e41ec16a6cdf"
+    }
+  ]
+}
