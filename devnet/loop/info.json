@@ -9,16 +9,30 @@
   "symbol": "LOOP",
   "decimals": 10,
   "logo": "assets/loop.png",
-  "website": "https://wallet.looptech.io/",
+  "website": "https://issuer.testnet.looptech.io/",
   "registryUrl": "https://api.utilities.digitalasset-dev.com/api/token-standard/v0/registrars/fivenorth-devnet-1::12208c929c3f012c663323ed675b2eaea7d7c6e1a9be35d6b20bc39f311c6aa7cc54/registry",
   "wallet": {
     "enabled": true,
     "visibleByDefault": true
   },
   "data": {
-    "listed": false
+    "listed": true
   },
   "pricing": {
-    "type": "none"
-  }
+    "type": "direct",
+    "sources": [
+      {
+        "provider": "issuer",
+        "providerAssetId": "devnet:loop-nav",
+        "kind": "nav",
+        "maxAge": 86400
+      }
+    ]
+  },
+  "issuerKeys": [
+    {
+      "kid": "loop-test-2026-12",
+      "publicKey": "3056301006072a8648ce3d020106052b8104000a034200044031d67ef5c1f575776a18ec8743a7795bd4ce4aa0e42ccc88a0656b0a2aa1f08106e58d9d1ba3a23d0263e506cc89ae971f98847dcd5913df6e92c64dec2b76"
+    }
+  ]
 }
