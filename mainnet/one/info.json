@@ -13,7 +13,7 @@
   "registryUrl": "https://api.utilities.digitalasset.com/api/token-standard/v0/registrars/one-issuer::12201bf9cf74c803c42d8b2a817895880b7967a791f19557f98ebcc985cd0c03c43c/registry",
   "wallet": {
     "enabled": true,
-    "visibleByDefault": true
+    "visibleByDefault": false
   },
   "data": {
     "listed": false
