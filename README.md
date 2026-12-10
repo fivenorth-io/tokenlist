@@ -32,3 +32,32 @@ Shared asset metadata and logos for Loop Wallet and Loop Data.
 - Market keys and aliases used by Loop Data (such as `btc`, `eth`, and `cbtc`) are reserved regardless of case. Existing entries are allowed only for the identities recorded in `validator/reserved-assets.json`; new issuers must choose a different key. Display symbols do not need to match asset keys.
 
 CI checks metadata, logos, consistency, and changes to existing identities. Reviewers verify issuer and pricing information. Merging does not guarantee immediate availability in every app.
+
+## Issuer File
+
+An issuer can serve `/.well-known/loop-issuer.json` on the host of its entries' `website`, whatever the website's path. Loop Data reads it over HTTPS from that exact host and port. It follows at most three redirects on the same host and none to another host, `www.` included. The file is one JSON object of at most 64 KiB:
+
+```json
+{
+  "parties": [
+    { "network": "mainnet", "adminParty": "usty-issuer::1220...", "instruments": ["USTY"] }
+  ],
+  "keys": [
+    { "network": "mainnet", "kid": "usty-1", "publicKey": "3056301006072a8648ce3d020106052b8104000a034200...", "validFrom": "2026-12-01T00:00:00Z" }
+  ]
+}
+```
+
+- `parties` is required, and an empty list lists no one. `instruments` limits a party to those instrument IDs. Without it the party covers all its instruments, and an empty list covers none.
+- `keys` lists the keys the issuer signs prices with, with the same `kid` and `publicKey` as the entry's `issuerKeys`. `validFrom` and `validUntil` are optional UTC times ending in `Z`. A key Loop Data can't read is skipped.
+- Values compare exactly. Unknown fields are ignored.
+- Loop Data trusts a key for an entry's prices only while both the entry's `issuerKeys` and the file list it, and the file lists the entry's admin party and instrument for its network. It reads the file every hour. Taking a key out of the file, or answering 404 or 410, drops it at the next read. Any other answer it can't use, like a timeout, a 5xx or a page that isn't the file, keeps the last answer for 24 hours. An entry with `"listed": false` gets no trusted keys.
+
+## Badges
+
+Loop Data shows two badges on an asset, each for 24 hours after its last yes:
+
+- **Registry listed**: `GET {registryUrl}/metadata/v1/info` answers the entry's admin party as `adminId`, and `GET {registryUrl}/metadata/v1/instruments/{instrumentId}` answers the entry's instrument as `id`. A 404 for the instrument or a different `adminId` or `id` removes the badge at once.
+- **Issuer listed**: the issuer file lists the entry's admin party and instrument for its network. A file that doesn't list them removes the badge at once.
+
+A registry or issuer file that can't be fetched or read leaves its badge as it is. For the issuer file that includes a 404 or 410.
