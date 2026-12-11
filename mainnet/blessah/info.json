@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "network": "mainnet",
+  "assetKey": "BLESSAH",
+  "adminParty": "blessah1ff5::12203d6ddc90e6a42d4e9333c29308520e71b1492575d6bb1ae5342972c8233e6d03",
+  "instrumentId": "BLESSAH",
+  "issuerName": "OneSwap",
+  "name": "Yessah Blessah",
+  "symbol": "BLESSAH",
+  "decimals": 10,
+  "logo": "logo.png",
+  "website": "https://yessah-token.com/",
+  "registryUrl": "https://api.utilities.digitalasset.com/api/token-standard/v0/registrars/blessah1ff5::12203d6ddc90e6a42d4e9333c29308520e71b1492575d6bb1ae5342972c8233e6d03/registry",
+  "wallet": {
+    "enabled": true,
+    "visibleByDefault": false
+  },
+  "data": {
+    "listed": false
+  },
+  "pricing": {
+    "type": "none"
+  }
+}
