@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "network": "mainnet",
+  "assetKey": "yONE",
+  "adminParty": "one-issuer::12201bf9cf74c803c42d8b2a817895880b7967a791f19557f98ebcc985cd0c03c43c",
+  "instrumentId": "yONE",
+  "issuerName": "Adula",
+  "name": "yONE",
+  "symbol": "yONE",
+  "decimals": 10,
+  "logo": "logo.png",
+  "website": "https://adula.one",
+  "registryUrl": "https://api.utilities.digitalasset.com/api/token-standard/v0/registrars/one-issuer::12201bf9cf74c803c42d8b2a817895880b7967a791f19557f98ebcc985cd0c03c43c/registry",
+  "wallet": {
+    "enabled": true,
+    "visibleByDefault": false
+  },
+  "data": {
+    "listed": false
+  },
+  "pricing": {
+    "type": "none"
+  }
+}
