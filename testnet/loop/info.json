@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "network": "testnet",
+  "assetKey": "LOOP",
+  "adminParty": "fivenorth-testnet-1::12202621a269502e74d997037e3a08f0a80f14114797b2340f9e8a2c029fc02b7890",
+  "instrumentId": "LOOP",
+  "issuerName": "Loop",
+  "name": "LOOP",
+  "symbol": "LOOP",
+  "decimals": 10,
+  "logo": "assets/loop.png",
+  "website": "https://wallet.looptech.io/",
+  "registryUrl": "https://api.utilities.digitalasset-staging.com/api/token-standard/v0/registrars/fivenorth-testnet-1::12202621a269502e74d997037e3a08f0a80f14114797b2340f9e8a2c029fc02b7890/registry",
+  "wallet": {
+    "enabled": false,
+    "visibleByDefault": false
+  },
+  "data": {
+    "listed": false
+  },
+  "pricing": {
+    "type": "none"
+  }
+}
