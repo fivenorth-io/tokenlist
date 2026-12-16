@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "network": "mainnet",
+  "assetKey": "SOLx",
+  "adminParty": "memora-registrar::12208c1b9d77c4b303d9b3a7b5842af0ca6795c9165eb39426d200c690a14251a908",
+  "instrumentId": "SOLx",
+  "issuerName": "Memora",
+  "name": "SOLx",
+  "symbol": "SOLx",
+  "decimals": 10,
+  "logo": "solx.png",
+  "website": "https://www.memora.systems/",
+  "registryUrl": "https://api.utilities.digitalasset.com/api/token-standard/v0/registrars/memora-registrar::12208c1b9d77c4b303d9b3a7b5842af0ca6795c9165eb39426d200c690a14251a908/registry",
+  "wallet": {
+    "enabled": true,
+    "visibleByDefault": true
+  },
+  "data": {
+    "listed": false
+  },
+  "pricing": {
+    "type": "reference",
+    "sources": [
+      {
+        "provider": "coinmarketcap",
+        "providerAssetId": "5426",
+        "multiplier": "1"
+      },
+      {
+        "provider": "coingecko",
+        "providerAssetId": "solana",
+        "multiplier": "1"
+      }
+    ]
+  }
+}
