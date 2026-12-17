@@ -53,6 +53,30 @@ An issuer can serve `/.well-known/loop-issuer.json` on the host of its entries' 
 - Values compare exactly. Unknown fields are ignored.
 - Loop Data trusts a key for an entry's prices only while both the entry's `issuerKeys` and the file list it, and the file lists the entry's admin party and instrument for its network. It reads the file every hour. Taking a key out of the file, or answering 404 or 410, drops it at the next read. Any other answer it can't use, like a timeout, a 5xx or a page that isn't the file, keeps the last answer for 24 hours. An entry with `"listed": false` gets no trusted keys.
 
+## Issuer Kit
+
+`cmd/issuer-kit` is for issuers whose entry has an `issuer` source of kind `nav`. It makes the key, signs a NAV and posts it to Loop Data. Run it from a checkout of this repo:
+
+1. Make a key. This writes the private key to a new file only you can read and prints the `publicKey`. Keep the file out of the repo:
+
+   ```sh
+   go run ./cmd/issuer-kit key -out ~/usty-1.pem
+   ```
+
+2. List the `publicKey` with a `kid` of your choice, such as `usty-1`, in the entry's `issuerKeys`, as the Rules above allow, and in the issuer file's `keys`.
+
+3. Sign a NAV, and post it within 15 minutes. Each network has its own intake, and we give you its address:
+
+   ```sh
+   go run ./cmd/issuer-kit sign -key ~/usty-1.pem -card mainnet/usty/info.json -nav 1.0250 -currency USD \
+     -as-of 2026-12-16T16:00:00Z -expires-at 2026-12-17T18:00:00Z > ~/nav.json
+   go run ./cmd/issuer-kit post -url https://<intake>/v1/prices -body ~/nav.json
+   ```
+
+`-as-of` is the time the NAV is for. `-expires-at` is when Loop Data shows it as stale at the latest, so set it a little after the next NAV is due. Write `-currency` the same way each time: `usd` isn't `USD`.
+
+The answer has a `status`. `accepted` means the NAV is the entry's latest, `pending` that Loop Data holds it for approval, `outdated` that a newer one is already in, and `duplicate` that this one is. `rejected` stores nothing and gives a `reason`, and after `unavailable` or `error` you can post the same file again. `post` exits with 1 on those three. To correct a NAV, sign it again with the same `-as-of`.
+
 ## Badges
 
 Loop Data shows two badges on an asset, each for 24 hours after its last yes:
