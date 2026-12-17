@@ -142,6 +142,96 @@ func TestReportsSetAndTransitionErrors(t *testing.T) {
 	}
 }
 
+// secp256k1 keys in lowercase hex DER: the generator and a Canton Data Standard test vector.
+const (
+	keyG    = "3056301006072a8648ce3d020106052b8104000a0342000479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8"
+	keyCDS1 = "3056301006072a8648ce3d020106052b8104000a034200041c05f66cb995dcfb3742bc22dcd7f48d2c8cdbb1314fc8a6eec55120708ac667651e2db08cc4924d42e99cdf9d1544c86b30b13a31e1c824dce2c7af9f58e12d"
+)
+
+func TestMainnetNAVNeedsMaxMoveBps(t *testing.T) {
+	for _, tc := range []struct {
+		name, network string
+		source        map[string]any
+		fails         bool
+	}{
+		{"mainnet nav", "mainnet", map[string]any{"provider": "issuer", "providerAssetId": "mainnet:fund-nav", "kind": "nav"}, true},
+		{"mainnet nav with maxMoveBps", "mainnet", map[string]any{"provider": "issuer", "providerAssetId": "mainnet:fund-nav", "kind": "nav", "maxMoveBps": 10}, false},
+		{"testnet nav", "testnet", map[string]any{"provider": "issuer", "providerAssetId": "testnet:fund-nav", "kind": "nav"}, false},
+		{"mainnet issuer reference", "mainnet", map[string]any{"provider": "issuer", "providerAssetId": "mainnet:fund-nav", "kind": "issuer_reference"}, false},
+		{"mainnet market nav", "mainnet", map[string]any{"provider": "coingecko", "providerAssetId": "fund", "kind": "nav"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := baseRepo(t)
+			head := clone(base)
+			name := tc.network + "/fund/info.json"
+			head[name] = &fstest.MapFile{Data: entry(t, func(m map[string]any) {
+				otherIssuer("FUND")(m)
+				m["network"], m["issuerKeys"] = tc.network, []any{map[string]any{"kid": "2026-12", "publicKey": keyG}}
+				m["pricing"] = map[string]any{"type": "direct", "sources": []any{tc.source}}
+			})}
+			head[tc.network+"/fund/assets/logo.png"] = &fstest.MapFile{Data: logo(t)}
+			withBase, err := Check(head, base)
+			if err != nil {
+				t.Fatal(err)
+			}
+			withoutBase, err := Check(head, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := 0
+			if tc.fails {
+				want = 1
+			}
+			for _, report := range []Report{withBase, withoutBase} {
+				if len(report.Errors) != want || tc.fails && !hasFinding(report.Errors, name, "needs maxMoveBps") {
+					t.Errorf("want %d maxMoveBps error, got %v", want, report.Errors)
+				}
+			}
+		})
+	}
+}
+
+func TestKeepsAKeysCodec(t *testing.T) {
+	key := func(kid, publicKey, codec string) map[string]any {
+		k := map[string]any{"kid": kid, "publicKey": publicKey}
+		if codec != "" {
+			k["codec"] = codec
+		}
+		return k
+	}
+	card := func(keys ...any) []byte {
+		return entry(t, func(m map[string]any) { otherIssuer("FUND")(m); m["issuerKeys"] = keys })
+	}
+	base := baseRepo(t)
+	base["testnet/fund/info.json"] = &fstest.MapFile{Data: card(key("2026-05", keyG, ""))}
+	base["testnet/fund/assets/logo.png"] = &fstest.MapFile{Data: logo(t)}
+	for _, tc := range []struct {
+		name  string
+		keys  []any
+		fails bool
+	}{
+		{"v2 written out", []any{key("2026-05", keyG, "v2-datapoint-hash")}, false},
+		{"new v3 key", []any{key("2026-05", keyG, ""), key("2026-11", keyCDS1, "v3-datapoint-hash")}, false},
+		{"same key under v3", []any{key("2026-05", keyG, "v3-datapoint-hash")}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			head := clone(base)
+			head["testnet/fund/info.json"] = &fstest.MapFile{Data: card(tc.keys...)}
+			report, err := Check(head, base)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := 0
+			if tc.fails {
+				want = 1
+			}
+			if len(report.Errors) != want || tc.fails && !hasFinding(report.Errors, "testnet/fund/info.json", "already listed with codec") {
+				t.Errorf("want %d codec error, got %v", want, report.Errors)
+			}
+		})
+	}
+}
+
 func TestRejectsNewFilesThatAreNotEntriesOrLogos(t *testing.T) {
 	base := baseRepo(t)
 	head := clone(base)

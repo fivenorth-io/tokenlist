@@ -54,6 +54,8 @@ type document struct {
 		Sources []struct {
 			Provider        string `json:"provider"`
 			ProviderAssetID string `json:"providerAssetId"`
+			Kind            string `json:"kind"`
+			MaxMoveBps      *int64 `json:"maxMoveBps"`
 		} `json:"sources"`
 	} `json:"pricing"`
 }
@@ -104,6 +106,7 @@ func Check(head, base fs.FS) (Report, error) {
 			continue
 		}
 		report.checkHosts(name, doc)
+		report.checkMoveLimit(name, entry, doc)
 		entries = append(entries, checked{entry, doc})
 	}
 	report.checkSet(entries)
@@ -119,6 +122,7 @@ func Check(head, base fs.FS) (Report, error) {
 		return report, fmt.Errorf("base registry: %w", err)
 	}
 	report.checkTransition(previous, entries)
+	report.checkCodecs(baseFiles, entries)
 	report.classify(headFiles, baseFiles, entries, logos)
 	return report, nil
 }
@@ -146,6 +150,17 @@ func (r *Report) checkHosts(name string, doc document) {
 	}
 }
 
+func (r *Report) checkMoveLimit(name string, entry validator.Entry, doc document) {
+	if entry.Network != "mainnet" {
+		return
+	}
+	for _, s := range doc.Pricing.Sources {
+		if s.Provider == "issuer" && s.Kind == "nav" && s.MaxMoveBps == nil {
+			r.fail(name, "a mainnet issuer source of kind nav needs maxMoveBps")
+		}
+	}
+}
+
 func (r *Report) checkSet(entries []checked) {
 	for i := range entries {
 		var pair []validator.Entry
@@ -167,6 +182,34 @@ func (r *Report) checkTransition(previous []validator.Entry, entries []checked) 
 	for _, old := range previous {
 		if err := validator.ValidateTransition([]validator.Entry{old}, current); err != nil {
 			r.fail(old.Path, trimPath(old.Path, err))
+		}
+	}
+}
+
+func (r *Report) checkCodecs(baseFiles map[string]file, entries []checked) {
+	codecs := map[string]string{}
+	for _, name := range sortedKeys(baseFiles) {
+		var doc struct {
+			IssuerKeys []struct {
+				PublicKey string `json:"publicKey"`
+				Codec     string `json:"codec"`
+			} `json:"issuerKeys"`
+		}
+		if path.Base(name) != "info.json" || !networks[topDir(name)] || json.Unmarshal(baseFiles[name].data, &doc) != nil {
+			continue
+		}
+		for _, k := range doc.IssuerKeys {
+			if k.Codec == "" {
+				k.Codec = validator.CodecV2
+			}
+			codecs[k.PublicKey] = k.Codec
+		}
+	}
+	for _, c := range entries {
+		for _, k := range c.entry.IssuerKeys {
+			if codec, ok := codecs[k.PublicKey]; ok && codec != k.Codec {
+				r.fail(c.entry.Path, fmt.Sprintf("issuer key %q is already listed with codec %q; a new codec needs a new key", k.Kid, codec))
+			}
 		}
 	}
 }

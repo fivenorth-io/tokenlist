@@ -11,7 +11,15 @@ import (
 type IssuerKey struct {
 	Kid       string
 	PublicKey string
+	// Codec is CodecV2 when the entry leaves it out.
+	Codec string
 }
+
+// The Canton Data Standard codecs an issuer key can sign under.
+const (
+	CodecV2 = "v2-datapoint-hash"
+	CodecV3 = "v3-datapoint-hash"
+)
 
 // The field prime of secp256k1.
 var secp256k1P, _ = new(big.Int).SetString("fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f", 16)
@@ -22,7 +30,11 @@ func issuerKeys(fields map[string]any) []IssuerKey {
 	var keys []IssuerKey
 	for _, raw := range list {
 		key := raw.(map[string]any)
-		keys = append(keys, IssuerKey{Kid: key["kid"].(string), PublicKey: key["publicKey"].(string)})
+		codec, ok := key["codec"].(string)
+		if !ok {
+			codec = CodecV2
+		}
+		keys = append(keys, IssuerKey{Kid: key["kid"].(string), PublicKey: key["publicKey"].(string), Codec: codec})
 	}
 	return keys
 }

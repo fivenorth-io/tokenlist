@@ -65,7 +65,8 @@ func (v *Validator) Validate(filename string, data []byte) (Entry, error) {
 		Decimals      *int64 `json:"decimals"`
 		Pricing       struct {
 			Sources []struct {
-				MaxAge *int64 `json:"maxAge"`
+				MaxAge     *int64 `json:"maxAge"`
+				MaxMoveBps *int64 `json:"maxMoveBps"`
 			} `json:"sources"`
 		} `json:"pricing"`
 	}
@@ -107,13 +108,13 @@ func (v *Validator) Validate(filename string, data []byte) (Entry, error) {
 // ValidateSet checks uniqueness and issuer consistency within each network. Asset keys must stay
 // unique after lowercasing, because consumers look assets up by the lowercased key. An issuer key
 // can't be on entries in two networks or of two admin parties in one network. Within an admin
-// party in a network, a key keeps the same kid on every entry, and a kid, ignoring case, names
-// one key. An issuer feed ID, ignoring case, is on one entry only.
+// party in a network, a key keeps the same kid and codec on every entry, and a kid, ignoring case,
+// names one key. An issuer feed ID, ignoring case, is on one entry only.
 func ValidateSet(entries []Entry) error {
 	keys, identities, paths := map[string]bool{}, map[string]bool{}, map[string]bool{}
 	issuers, urls := map[string]string{}, map[string]string{}
 	keyNetworks, feeds := map[string]string{}, map[string]bool{}
-	keyAdmins, keyKids, kidKeys := map[string]string{}, map[string]string{}, map[string]string{}
+	keyAdmins, keyKids, kidKeys, keyCodecs := map[string]string{}, map[string]string{}, map[string]string{}, map[string]string{}
 	for _, e := range entries {
 		admin := e.Network + "\x00" + e.AdminParty
 		key, identity := e.Network+"\x00"+strings.ToLower(e.AssetKey), admin+"\x00"+e.InstrumentID
@@ -138,11 +139,14 @@ func ValidateSet(entries []Entry) error {
 			if listed, ok := keyKids[k.PublicKey]; ok && listed != k.Kid {
 				return fmt.Errorf("%s: issuer key %q is already listed as %q; keep one kid per key", e.Path, k.Kid, listed)
 			}
+			if codec, ok := keyCodecs[k.PublicKey]; ok && codec != k.Codec {
+				return fmt.Errorf("%s: issuer key %q is already listed with codec %q; a new codec needs a new key", e.Path, k.Kid, codec)
+			}
 			kid := admin + "\x00" + strings.ToLower(k.Kid)
 			if publicKey, ok := kidKeys[kid]; ok && publicKey != k.PublicKey {
 				return fmt.Errorf("%s: kid %q already names another key of this admin party; use a new kid for a new key", e.Path, k.Kid)
 			}
-			keyNetworks[k.PublicKey], keyAdmins[k.PublicKey], keyKids[k.PublicKey], kidKeys[kid] = e.Network, e.AdminParty, k.Kid, k.PublicKey
+			keyNetworks[k.PublicKey], keyAdmins[k.PublicKey], keyKids[k.PublicKey], kidKeys[kid], keyCodecs[k.PublicKey] = e.Network, e.AdminParty, k.Kid, k.PublicKey, k.Codec
 		}
 		if feed := strings.ToLower(e.IssuerFeedID); feed != "" {
 			if feeds[feed] {
