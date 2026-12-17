@@ -309,6 +309,7 @@ func TestPost(t *testing.T) {
 		{200, `{"status":"duplicate"}`, ""},
 		{422, `{"status":"rejected","reason":"stale"}`, "the intake answered 422 Unprocessable Entity"},
 		{503, `{"status":"unavailable"}`, "the intake answered 503 Service Unavailable"},
+		{503, `{"status":"unavailable","reason":"paused"}`, "the intake answered 503 Service Unavailable"},
 		{307, `{"status":"accepted"}`, "the intake answered 307 Temporary Redirect"},
 		{200, `<html></html>`, "didn't answer like an intake"},
 		{200, `{"status":"ok"}`, "didn't answer like an intake"},
