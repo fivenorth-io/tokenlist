@@ -75,7 +75,7 @@ An issuer can serve `/.well-known/loop-issuer.json` on the host of its entries' 
 
 `-as-of` is the time the NAV is for. `-expires-at` is when Loop Data shows it as stale at the latest, so set it a little after the next NAV is due. Write `-currency` the same way each time: `usd` isn't `USD`.
 
-The answer has a `status`. `accepted` means the NAV is the entry's latest, `pending` that Loop Data holds it for approval, `outdated` that a newer one is already in, and `duplicate` that this one is. `rejected` stores nothing and gives a `reason`, and after `unavailable` or `error` you can post the same file again. `post` exits with 1 on those three. When `unavailable` has the `reason` `paused`, Loop Data isn't taking NAVs from any issuer for now, so post the file again later, or sign the NAV again if the file is over 15 minutes old by then. To correct a NAV, sign it again with the same `-as-of`.
+The answer has a `status`. `accepted` means the NAV is the entry's latest, `pending` that Loop Data holds it for approval, `outdated` that a newer one is already in, and `duplicate` that this one is. `rejected` stores nothing and gives a `reason`, and after `unavailable` or `error` you can post the same file again. `post` exits with 1 on those three. When `rejected` has the `reason` `rate_limited`, too many requests came in at once, so post the same file again after a few seconds. When `unavailable` has the `reason` `paused`, Loop Data isn't taking NAVs from any issuer for now, so post the file again later, or sign the NAV again if the file is over 15 minutes old by then. To correct a NAV, sign it again with the same `-as-of`.
 
 ## Badges
 
