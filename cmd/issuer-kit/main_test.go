@@ -257,12 +257,20 @@ func TestSignUsesTheCardsKeyAndFeed(t *testing.T) {
 func TestReadCard(t *testing.T) {
 	const ours = "3056301006072a8648ce3d020106052b8104000a0342000479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8"
 	gecko := map[string]any{"provider": "coingecko", "providerAssetId": "usty", "kind": "nav"}
+	withCodec := func(key map[string]any, codec string) map[string]any {
+		key["codec"] = codec
+		return key
+	}
 	for _, tc := range []struct {
 		name          string
 		keys, sources []any
 		wantErr       string
 	}{
 		{"two nav sources", []any{issuerKey("usty-2", ours)}, []any{issuerSource("nav"), gecko}, ""},
+		{"codec v2", []any{withCodec(issuerKey("usty-2", ours), validator.CodecV2)}, []any{issuerSource("nav")}, ""},
+		{"another key on codec v3", []any{issuerKey("usty-2", ours), withCodec(issuerKey("usty-1", otherKey), validator.CodecV3)}, []any{issuerSource("nav")}, ""},
+		{"codec v3", []any{issuerKey("usty-1", otherKey), withCodec(issuerKey("usty-2", ours), validator.CodecV3)}, []any{issuerSource("nav")},
+			`lists the key "usty-2" with codec "v3-datapoint-hash"; issuer-kit signs only under v2-datapoint-hash`},
 		{"another key", []any{issuerKey("usty-1", otherKey)}, []any{issuerSource("nav")}, "has no issuerKeys entry for the publicKey " + ours},
 		{"issuer reference", []any{issuerKey("usty-2", ours)}, []any{issuerSource("issuer_reference")}, "has no issuer source of kind nav"},
 		{"no issuer source", []any{issuerKey("usty-2", ours)}, []any{gecko}, "has no issuer source of kind nav"},
@@ -280,6 +288,20 @@ func TestReadCard(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a codec the schema doesn't list", func(t *testing.T) {
+		for _, codec := range []string{"v4-datapoint-hash", "V2-DATAPOINT-HASH", "v2-datapoint-hash "} {
+			data, err := json.Marshal(map[string]any{
+				"issuerKeys": []any{withCodec(issuerKey("usty-2", ours), codec)},
+				"pricing":    map[string]any{"sources": []any{issuerSource("nav")}},
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := readCard(writeFile(t, data), ours); err == nil || !strings.HasSuffix(err.Error(), fmt.Sprintf("with codec %q; issuer-kit signs only under v2-datapoint-hash", codec)) {
+				t.Errorf("%q: error = %v", codec, err)
+			}
+		}
+	})
 }
 
 func TestPost(t *testing.T) {
