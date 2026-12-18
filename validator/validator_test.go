@@ -254,6 +254,13 @@ func TestIntegerEncoding(t *testing.T) {
 			}
 		})
 	}
+	for _, raw := range []string{"10.0", "1e1", "1.00000000000000001", "100000000000000000000"} {
+		t.Run("maxMoveBps/"+raw, func(t *testing.T) {
+			if _, err := v.Validate("testnet/beth/info.json", withIssuerNAV(t, map[string]any{"maxMoveBps": json.RawMessage(raw)})); err == nil {
+				t.Fatal("accepted a maxMoveBps encoding that consumers cannot decode as int64")
+			}
+		})
+	}
 }
 
 func withSource(t *testing.T, fields map[string]any) []byte {

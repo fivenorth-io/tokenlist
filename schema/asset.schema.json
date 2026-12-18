@@ -51,7 +51,10 @@
       "type": "array", "minItems": 1, "maxItems": 2,
       "items": {
         "type": "object", "additionalProperties": false, "required": ["kid", "publicKey"],
-        "properties": {"kid": {"$ref": "#/definitions/kid"}, "publicKey": {"$ref": "#/definitions/secp256k1PublicKey"}}
+        "properties": {
+          "kid": {"$ref": "#/definitions/kid"}, "publicKey": {"$ref": "#/definitions/secp256k1PublicKey"},
+          "codec": {"enum": ["v2-datapoint-hash", "v3-datapoint-hash"], "default": "v2-datapoint-hash", "description": "The Canton Data Standard codec the key signs under. A key keeps its codec: sign under a new key to change it."}
+        }
       }
     }
   },
@@ -68,8 +71,11 @@
         "providerAssetId": {"$ref": "#/definitions/text"},
         "multiplier": {"allOf": [{"$ref": "#/definitions/positiveDecimal"}], "default": "1"},
         "kind": {"enum": ["market", "nav", "issuer_reference"], "default": "market", "description": "What the quote measures: a traded market price, an issuer-reported NAV, or an issuer-reported reference price. Sources of different kinds are separate series and never stand in for each other."},
-        "maxAge": {"type": "integer", "minimum": 0, "maximum": 604800, "description": "Seconds a quote may age before the consumer asks the next source of the same kind, at most 604800 (7 days). 0 accepts any age. Without it, the consumer uses its own default. Use integer notation."}
+        "maxAge": {"type": "integer", "minimum": 0, "maximum": 604800, "description": "Seconds a quote may age before the consumer asks the next source of the same kind, at most 604800 (7 days). 0 accepts any age. Without it, the consumer uses its own default. Use integer notation."},
+        "maxMoveBps": {"type": "integer", "minimum": 1, "maximum": 1000, "description": "For an issuer source of kind nav: the move in basis points, from 1 to 1000, at which Loop Data holds a NAV for approval. Without it, Loop Data uses its own limit. Use integer notation."},
+        "targetNav": {"allOf": [{"$ref": "#/definitions/positiveDecimal"}], "description": "For an issuer source of kind nav with maxMoveBps: the NAV the fund keeps, such as \"1\". Loop Data also holds a NAV that is maxMoveBps or more away from it."}
       },
+      "dependencies": {"targetNav": ["maxMoveBps"]},
       "allOf": [
         {
           "if": {"properties": {"provider": {"const": "coinmarketcap"}}},
@@ -82,6 +88,10 @@
         {
           "if": {"properties": {"provider": {"const": "issuer"}}},
           "then": {"required": ["kind"], "properties": {"kind": {"enum": ["nav", "issuer_reference"]}, "providerAssetId": {"pattern": "^[a-z]+:[A-Za-z0-9][A-Za-z0-9._/-]*$"}}}
+        },
+        {
+          "if": {"anyOf": [{"required": ["maxMoveBps"]}, {"required": ["targetNav"]}]},
+          "then": {"required": ["kind"], "properties": {"provider": {"const": "issuer"}, "kind": {"const": "nav"}}}
         }
       ]
     }
