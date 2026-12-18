@@ -25,7 +25,8 @@
         "provider": "issuer",
         "providerAssetId": "testnet:loop-nav",
         "kind": "nav",
-        "maxAge": 86400
+        "maxAge": 86400,
+        "maxMoveBps": 500
       }
     ]
   },
