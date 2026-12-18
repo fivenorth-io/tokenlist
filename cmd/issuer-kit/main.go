@@ -21,6 +21,8 @@ import (
 
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 	"github.com/decred/dcrd/dcrec/secp256k1/v4/ecdsa"
+
+	"github.com/fivenorth-io/tokenlist/validator"
 )
 
 const usage = `usage:
@@ -177,6 +179,7 @@ type card struct {
 	IssuerKeys   []struct {
 		Kid       string `json:"kid"`
 		PublicKey string `json:"publicKey"`
+		Codec     string `json:"codec"`
 	} `json:"issuerKeys"`
 	Pricing struct {
 		Sources []struct {
@@ -197,9 +200,10 @@ func readCard(name, publicKey string) (card, error) {
 	if err := json.Unmarshal(data, &c); err != nil {
 		return c, fmt.Errorf("%s: %w", name, err)
 	}
+	var codec string
 	for _, k := range c.IssuerKeys {
 		if k.PublicKey == publicKey {
-			c.kid = k.Kid
+			c.kid, codec = k.Kid, k.Codec
 		}
 	}
 	for _, s := range c.Pricing.Sources {
@@ -210,6 +214,8 @@ func readCard(name, publicKey string) (card, error) {
 	switch {
 	case c.kid == "":
 		return c, fmt.Errorf("%s has no issuerKeys entry for the publicKey %s", name, publicKey)
+	case codec != "" && codec != validator.CodecV2:
+		return c, fmt.Errorf("%s lists the key %q with codec %q; issuer-kit signs only under %s", name, c.kid, codec, validator.CodecV2)
 	case c.feedID == "":
 		return c, fmt.Errorf("%s has no issuer source of kind nav", name)
 	}

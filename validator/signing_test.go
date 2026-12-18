@@ -19,8 +19,24 @@ func issuerKey(kid, publicKey string) map[string]any {
 	return map[string]any{"kid": kid, "publicKey": publicKey}
 }
 
+func codecKey(kid, publicKey string, codec any) map[string]any {
+	return map[string]any{"kid": kid, "publicKey": publicKey, "codec": codec}
+}
+
 func issuerSource(feed, kind string) map[string]any {
 	return map[string]any{"provider": "issuer", "providerAssetId": feed, "kind": kind}
+}
+
+func withIssuerNAV(t *testing.T, fields map[string]any) []byte {
+	t.Helper()
+	source := issuerSource("testnet:beth-nav", "nav")
+	for key, value := range fields {
+		source[key] = value
+	}
+	return metadata(t, func(m map[string]any) {
+		m["issuerKeys"] = []any{issuerKey("2026-11", keyG)}
+		m["pricing"] = map[string]any{"type": "direct", "sources": []any{source}}
+	})
 }
 
 func TestIssuerKeys(t *testing.T) {
@@ -56,6 +72,13 @@ func TestIssuerKeys(t *testing.T) {
 		{"kid with a space", []any{issuerKey("2026 11", keyG)}, false},
 		{"kid of 65 characters", []any{issuerKey(strings.Repeat("k", 65), keyG)}, false},
 		{"extra field", []any{map[string]any{"kid": "k", "publicKey": keyG, "validFrom": "2026-11-20T00:00:00Z"}}, false},
+		{"v2 codec", []any{codecKey("k", keyG, "v2-datapoint-hash")}, true},
+		{"v3 codec", []any{codecKey("k", keyG, "v3-datapoint-hash")}, true},
+		{"v2 key and v3 key", []any{issuerKey("2026-05", keyG), codecKey("2026-11", keyCDS1, "v3-datapoint-hash")}, true},
+		{"unknown codec", []any{codecKey("k", keyG, "v4-datapoint-hash")}, false},
+		{"capitalized codec", []any{codecKey("k", keyG, "V3-DATAPOINT-HASH")}, false},
+		{"empty codec", []any{codecKey("k", keyG, "")}, false},
+		{"null codec", []any{codecKey("k", keyG, nil)}, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			// The fixture's pricing is none: keys don't need an issuer source.
@@ -124,6 +147,68 @@ func TestIssuerSources(t *testing.T) {
 	data := metadata(t, func(m map[string]any) { m["pricing"] = map[string]any{"type": "direct", "sources": []any{nav}} })
 	if _, err := v.Validate("testnet/beth/info.json", data); err == nil {
 		t.Fatal("accepted an issuer source without issuerKeys")
+	}
+}
+
+func TestIssuerKeyCodec(t *testing.T) {
+	data := metadata(t, func(m map[string]any) {
+		m["issuerKeys"] = []any{codecKey("2026-11", keyCDS1, "v3-datapoint-hash"), issuerKey("2026-05", keyG)}
+	})
+	entry, err := newValidator(t).Validate("testnet/beth/info.json", data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := []string{entry.IssuerKeys[0].Codec, entry.IssuerKeys[1].Codec}; !slices.Equal(got, []string{CodecV3, CodecV2}) {
+		t.Fatalf("codecs %v, want the written one and v2 for the key without one", got)
+	}
+}
+
+func TestMoveLimitAndTargetNAV(t *testing.T) {
+	v := newValidator(t)
+	for _, tc := range []struct {
+		name   string
+		fields map[string]any
+		valid  bool
+	}{
+		{"maxMoveBps", map[string]any{"maxMoveBps": 10}, true},
+		{"maxMoveBps 1", map[string]any{"maxMoveBps": 1}, true},
+		{"maxMoveBps 1000", map[string]any{"maxMoveBps": 1000}, true},
+		{"targetNav", map[string]any{"maxMoveBps": 10, "targetNav": "1"}, true},
+		{"targetNav with zeros", map[string]any{"maxMoveBps": 10, "targetNav": "1.0000"}, true},
+		{"targetNav below 1", map[string]any{"maxMoveBps": 50, "targetNav": "0.5"}, true},
+		{"with maxAge", map[string]any{"maxAge": 86400, "maxMoveBps": 50}, true},
+		{"maxMoveBps 0", map[string]any{"maxMoveBps": 0}, false},
+		{"maxMoveBps 1001", map[string]any{"maxMoveBps": 1001}, false},
+		{"negative maxMoveBps", map[string]any{"maxMoveBps": -1}, false},
+		{"fractional maxMoveBps", map[string]any{"maxMoveBps": 1.5}, false},
+		{"string maxMoveBps", map[string]any{"maxMoveBps": "10"}, false},
+		{"null maxMoveBps", map[string]any{"maxMoveBps": nil}, false},
+		{"targetNav without maxMoveBps", map[string]any{"targetNav": "1"}, false},
+		{"zero targetNav", map[string]any{"maxMoveBps": 10, "targetNav": "0"}, false},
+		{"negative targetNav", map[string]any{"maxMoveBps": 10, "targetNav": "-1"}, false},
+		{"exponent targetNav", map[string]any{"maxMoveBps": 10, "targetNav": "1e0"}, false},
+		{"empty targetNav", map[string]any{"maxMoveBps": 10, "targetNav": ""}, false},
+		{"number targetNav", map[string]any{"maxMoveBps": 10, "targetNav": 1}, false},
+		{"null targetNav", map[string]any{"maxMoveBps": 10, "targetNav": nil}, false},
+		{"issuer reference", map[string]any{"kind": "issuer_reference", "maxMoveBps": 10}, false},
+		{"issuer reference with targetNav", map[string]any{"kind": "issuer_reference", "maxMoveBps": 10, "targetNav": "1"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := v.Validate("testnet/beth/info.json", withIssuerNAV(t, tc.fields)); (err == nil) != tc.valid {
+				t.Fatalf("valid=%v: %v", tc.valid, err)
+			}
+		})
+	}
+	for name, fields := range map[string]map[string]any{
+		"market maxMoveBps":     {"maxMoveBps": 10},
+		"market nav maxMoveBps": {"kind": "nav", "maxMoveBps": 10},
+		"market nav targetNav":  {"kind": "nav", "maxMoveBps": 10, "targetNav": "1"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := v.Validate("testnet/beth/info.json", withSource(t, fields)); err == nil {
+				t.Fatal("accepted a move limit on a CoinMarketCap source")
+			}
+		})
 	}
 }
 
@@ -263,6 +348,18 @@ func TestIssuerKeysPerAdminParty(t *testing.T) {
 			{"testnet", issuer, []any{issuerKey("k", keyG)}},
 			{"mainnet", other, []any{issuerKey("k", keyG)}},
 		}, "use a separate key per network"},
+		{"codec left out and written as v2", []card{
+			{"testnet", issuer, []any{issuerKey("k", keyG)}},
+			{"testnet", issuer, []any{codecKey("k", keyG, "v2-datapoint-hash")}},
+		}, ""},
+		{"rotation to a v3 key", []card{
+			{"testnet", issuer, []any{issuerKey("2026-05", keyG), codecKey("2026-11", keyCDS1, "v3-datapoint-hash")}},
+			{"testnet", issuer, []any{codecKey("2026-11", keyCDS1, "v3-datapoint-hash")}},
+		}, ""},
+		{"key under two codecs", []card{
+			{"testnet", issuer, []any{issuerKey("k", keyG)}},
+			{"testnet", issuer, []any{codecKey("k", keyG, "v3-datapoint-hash")}},
+		}, "already listed with codec"},
 	} {
 		for _, order := range []string{"forward", "reverse"} {
 			set := entries(tc.cards)
