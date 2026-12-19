@@ -17,7 +17,7 @@ Shared asset metadata and logos for Loop Wallet and Loop Data.
 
 ## Rules
 
-- Submit public information only. No secrets, personal data, private endpoints, or authenticated URLs. Validation does not detect all sensitive data.
+- Submit public information only. No secrets, private endpoints, or authenticated URLs, and no personal data beyond the signer's name and title in a terms acceptance. Validation does not detect all sensitive data.
 - Logos must be PNG, square, 128-1024 pixels per side, and no larger than 2 MB. Recommended: 256x256 or 512x512. Paths are relative to `info.json`.
 - Asset keys are unique per network regardless of case, so `USDCx` and `usdcx` cannot both exist in one network. Keep a key's case as written; changing it counts as a rename. Preserve existing keys, on-chain identities, and decimals; disable assets instead of deleting them.
 - Assets with the same network and admin party must share an issuer name and registry URL.
@@ -79,6 +79,17 @@ An issuer can serve `/.well-known/loop-issuer.json` on the host of its entries' 
 `-as-of` is the time the NAV is for. `-expires-at` is when Loop Data shows it as stale at the latest, so set it a little after the next NAV is due. Write `-currency` the same way each time: `usd` isn't `USD`.
 
 The answer has a `status`. `accepted` means the NAV is the entry's latest, `pending` that Loop Data holds it for approval, `outdated` that a newer one is already in, and `duplicate` that this one is. `rejected` stores nothing and gives a `reason`, and after `unavailable` or `error` you can post the same file again. `post` exits with 1 on those three. When `rejected` has the `reason` `rate_limited`, too many requests came in at once, so post the same file again after a few seconds. When `unavailable` has the `reason` `paused`, Loop Data isn't taking NAVs from any issuer for now, so post the file again later, or sign the NAV again if the file is over 15 minutes old by then. To correct a NAV, sign it again with the same `-as-of`.
+
+## Issuer Terms
+
+A PR that puts an issuer key on an entry, as a new key or a replacement, needs the issuer's acceptance of the Loop Issuer Terms, signed with that key. Each version of the terms is its own file in `terms/` and never changes. Once the entry lists the key, sign the acceptance of the version you accept with the kit:
+
+```sh
+go run ./cmd/issuer-kit accept -key ~/usty-1.pem -card mainnet/usty/info.json -terms terms/<version file> \
+  -legal-name "USTY Issuer Ltd" -signer "Jane Doe" -title "Chief Executive Officer" -email nav@usty.example
+```
+
+It writes `terms-<version>-<kid>.json` next to the entry. Add it to the PR and keep it in the repo after the merge. The statement names the network, the admin party, the key, and every asset of the admin party that lists the key. `-signer` is the person authorized to accept for the issuer, and `-email` gets Loop's notices, so use a role address on the domain of the entry's `website`. The statement is public, with the signer's name and title. Its signature is a low-S DER signature in lowercase hex over SHA-256 of `loop-issuer-terms-acceptance-1`, a newline, and the statement's lines joined by newlines.
 
 ## Badges
 

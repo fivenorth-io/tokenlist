@@ -16,11 +16,13 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"testing/fstest"
 	"time"
 
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 	"github.com/decred/dcrd/dcrec/secp256k1/v4/ecdsa"
 
+	"github.com/fivenorth-io/tokenlist/submission"
 	"github.com/fivenorth-io/tokenlist/validator"
 )
 
@@ -368,9 +370,154 @@ func TestRunNeedsACommandAndItsFlags(t *testing.T) {
 		{[]string{"key", "-out", "", "extra"}, `unexpected argument "extra"`},
 		{[]string{"sign", "-nav", "1"}, "issuer-kit sign needs -as-of, -card, -currency, -expires-at, -key"},
 		{[]string{"post", "-url", "http://127.0.0.1"}, "issuer-kit post needs -body"},
+		{[]string{"accept", "-key", "usty-1.pem"}, "issuer-kit accept needs -card, -email, -legal-name, -signer, -terms, -title"},
 	} {
 		if err := run(tc.args, io.Discard, io.Discard); err == nil || !strings.HasPrefix(err.Error(), tc.want) {
 			t.Errorf("%q: %v", tc.args, err)
 		}
+	}
+}
+
+func writeCheckoutCard(t *testing.T, root, folder, assetKey string, keys []any) string {
+	t.Helper()
+	m := map[string]any{
+		"schemaVersion": 1, "network": "mainnet", "assetKey": assetKey,
+		"adminParty": admin, "instrumentId": assetKey,
+		"issuerName": "Issuer", "name": assetKey, "symbol": assetKey, "decimals": 10,
+		"logo": "logo.png", "website": "https://www.example.com/" + folder, "registryUrl": "https://example.com/registry",
+		"wallet": map[string]any{"enabled": true, "visibleByDefault": false},
+		"data":   map[string]any{"listed": true}, "pricing": map[string]any{"type": "none"},
+	}
+	if keys != nil {
+		m["issuerKeys"] = keys
+	}
+	data, err := json.Marshal(m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name := filepath.Join(root, "mainnet", folder, "info.json")
+	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(name, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return name
+}
+
+func writeTerms(t *testing.T, name string) []byte {
+	t.Helper()
+	data, err := os.ReadFile("../../submission/testdata/test-terms.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(name, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return data
+}
+
+func TestAcceptWritesASignedStatement(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "checkout[1]")
+	keyFile := filepath.Join(t.TempDir(), "usty-1.pem")
+	var public bytes.Buffer
+	if err := run([]string{"key", "-out", keyFile}, &public, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	spki := strings.TrimSpace(public.String())
+	cardFile := writeCheckoutCard(t, root, "usty", "USTY", []any{issuerKey("usty-1", spki)})
+	writeCheckoutCard(t, root, "ustb", "USTB", []any{issuerKey("usty-1", spki)})
+	writeCheckoutCard(t, root, "ustc", "USTC", nil)
+	terms := writeTerms(t, filepath.Join(root, "terms", "test-terms.md"))
+	args := []string{"accept", "-key", keyFile, "-card", cardFile, "-terms", filepath.Join(root, "terms", "test-terms.md"),
+		"-legal-name", "USTY Issuer Ltd", "-signer", "Jane Doe", "-title", "Director", "-email", "nav@example.com"}
+	before := time.Now().UTC().Format(time.DateOnly)
+	var stdout bytes.Buffer
+	if err := run(args, &stdout, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	after := time.Now().UTC().Format(time.DateOnly)
+	name := filepath.Join(root, "mainnet", "usty", "terms-2026-12-01-usty-1.json")
+	if stdout.String() != name+"\n" {
+		t.Errorf("printed %q", stdout.String())
+	}
+	written, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var a submission.Acceptance
+	if err := json.Unmarshal(written, &a); err != nil {
+		t.Fatal(err)
+	}
+	s, err := submission.ParseStatement(a.Statement)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(s.Assets, ",") != "USTB,USTY" || s.Kid != "usty-1" || s.PublicKey != spki || s.Network != "mainnet" || s.AdminParty != admin ||
+		s.TermsPath != "terms/test-terms.md" || s.TermsVersion != "2026-12-01" || s.Date != before && s.Date != after {
+		t.Errorf("statement %+v", s)
+	}
+	accepted, problems, err := submission.CheckTerms(os.DirFS(root), fstest.MapFS{"terms/test-terms.md": {Data: terms}})
+	if err != nil || len(accepted) != 1 || accepted[0].Path != "mainnet/usty/terms-2026-12-01-usty-1.json" || len(problems) != 0 {
+		t.Fatalf("accepted %v, problems %v, %v", accepted, problems, err)
+	}
+	if err := run(args, io.Discard, io.Discard); err == nil {
+		t.Error("a second run wrote the statement again")
+	}
+	if again, err := os.ReadFile(name); err != nil || !bytes.Equal(again, written) {
+		t.Errorf("the statement changed: %v", err)
+	}
+}
+
+func TestAcceptRefuses(t *testing.T) {
+	root := t.TempDir()
+	keyFile := filepath.Join(t.TempDir(), "usty-1.pem")
+	var public bytes.Buffer
+	if err := run([]string{"key", "-out", keyFile}, &public, io.Discard); err != nil {
+		t.Fatal(err)
+	}
+	spki := strings.TrimSpace(public.String())
+	cardFile := writeCheckoutCard(t, root, "usty", "USTY", []any{issuerKey("usty-1", spki)})
+	otherCard := writeCheckoutCard(t, root, "ustb", "USTB", []any{issuerKey("ustb-1", otherKey)})
+	termsFile := filepath.Join(root, "terms", "test-terms.md")
+	writeTerms(t, termsFile)
+	outside := filepath.Join(t.TempDir(), "test-terms.md")
+	writeTerms(t, outside)
+	elsewhere := filepath.Join(root, "docs", "test-terms.md")
+	writeTerms(t, elsewhere)
+	spaced := filepath.Join(root, "terms", "test terms.md")
+	writeTerms(t, spaced)
+	draft := filepath.Join(root, "terms", "draft.md")
+	if err := os.WriteFile(draft, []byte("# Draft\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	loose := writeCard(t, []any{issuerKey("usty-1", spki)}, []any{issuerSource("nav")})
+	for _, tc := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"email on another domain", []string{"-email", "jane@gmail.com"}, "-email: jane@gmail.com isn't on the domain of https://www.example.com/usty"},
+		{"not an email address", []string{"-email", "nav at example.com"}, `Notice email "nav at example.com" isn't an email address`},
+		{"title on two lines", []string{"-title", "Director\nTitle: CEO"}, "line 10 has characters that aren't printable"},
+		{"terms outside the checkout", []string{"-terms", outside}, "-terms: give a file directly in terms/ of the card's checkout, by its exact name"},
+		{"terms outside terms/", []string{"-terms", elsewhere}, "-terms: give a file directly in terms/ of the card's checkout, by its exact name"},
+		{"terms in another case", []string{"-terms", filepath.Join(root, "terms", "TEST-TERMS.md")}, "-terms: give a file directly in terms/ of the card's checkout, by its exact name"},
+		{"terms name with a space", []string{"-terms", spaced}, "-terms: give a file directly in terms/ of the card's checkout, by its exact name"},
+		{"terms without a version", []string{"-terms", draft}, "has no line like Version: 2026-12-19"},
+		{"card outside a checkout", []string{"-card", loose}, "expected <network>/<asset>/info.json matching network"},
+		{"key not on the card", []string{"-card", otherCard}, "has no issuerKeys entry for the publicKey " + spki},
+	} {
+		args := append([]string{"accept", "-key", keyFile, "-card", cardFile, "-terms", termsFile,
+			"-legal-name", "USTY Issuer Ltd", "-signer", "Jane Doe", "-title", "Director", "-email", "nav@example.com"}, tc.args...)
+		if err := run(args, io.Discard, io.Discard); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("%s: error = %v, want %s", tc.name, err, tc.want)
+		}
+	}
+	if written, _ := filepath.Glob(filepath.Join(root, "mainnet", "*", "terms-*.json")); len(written) > 0 {
+		t.Errorf("wrote %v", written)
 	}
 }
