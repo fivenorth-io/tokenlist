@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "network": "devnet",
+  "assetKey": "OBUSD",
+  "adminParty": "4528fc64-ed26-42cf-b8b8-56fa07ac4e08::122090f9041ae7a635c8471c7d496cf3158c294c154dd5468b19f8d37e949875203e",
+  "instrumentId": "OBUSD",
+  "issuerName": "Tradecraft",
+  "name": "OBUSD",
+  "symbol": "OBUSD",
+  "decimals": 10,
+  "logo": "logo.png",
+  "website": "https://tradecraft.fi/",
+  "registryUrl": "https://api.utilities.digitalasset-dev.com/api/token-standard/v0/registrars/4528fc64-ed26-42cf-b8b8-56fa07ac4e08::122090f9041ae7a635c8471c7d496cf3158c294c154dd5468b19f8d37e949875203e/registry",
+  "wallet": {
+    "enabled": true,
+    "visibleByDefault": true
+  },
+  "data": {
+    "listed": false
+  },
+  "pricing": {
+    "type": "none"
+  }
+}
