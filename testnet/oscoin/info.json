@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "network": "testnet",
+  "assetKey": "OSCoin",
+  "adminParty": "3ae73ce8-691e-401d-80da-56419eee7cce::122087bab51ae50157a06730e296081f8c941d64ec96f9a2e186e159bae25a553d04",
+  "instrumentId": "OSCoin",
+  "issuerName": "OSCoin",
+  "name": "OSCoin",
+  "symbol": "OSCoin",
+  "decimals": 10,
+  "logo": "logo.png",
+  "website": "https://tradecraft.fi/",
+  "registryUrl": "https://api.utilities.digitalasset-staging.com/api/token-standard/v0/registrars/3ae73ce8-691e-401d-80da-56419eee7cce::122087bab51ae50157a06730e296081f8c941d64ec96f9a2e186e159bae25a553d04/registry",
+  "wallet": {
+    "enabled": true,
+    "visibleByDefault": false
+  },
+  "data": {
+    "listed": false
+  },
+  "pricing": {
+    "type": "none"
+  }
+}
