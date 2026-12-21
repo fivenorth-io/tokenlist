@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/hex"
 	"encoding/json"
 	"image"
 	"image/png"
@@ -15,6 +16,11 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/decred/dcrd/dcrec/secp256k1/v4"
+	"github.com/decred/dcrd/dcrec/secp256k1/v4/ecdsa"
+
+	"github.com/fivenorth-io/tokenlist/submission"
 )
 
 const (
@@ -255,5 +261,46 @@ func TestFailsWhenEntriesGoUnchecked(t *testing.T) {
 	}
 	if strings.Contains(out, "testnet/c/info.json") || !strings.Contains(out, "1 more entries") {
 		t.Fatalf("limit not applied:\n%s", out)
+	}
+}
+
+func TestChecksTermsAcceptances(t *testing.T) {
+	issuer := newFakeIssuer(t, admin, map[string]instrument{"FUND": {"FUND", "FUND", 10}})
+	key := secp256k1.PrivKeyFromBytes(bytes.Repeat([]byte{1}, 32))
+	publicKey := "3056301006072a8648ce3d020106052b8104000a034200" + hex.EncodeToString(key.PubKey().SerializeUncompressed())
+	terms, err := os.ReadFile("../../submission/testdata/test-terms.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, signed := range []bool{false, true} {
+		base, head := t.TempDir(), t.TempDir()
+		for _, root := range []string{base, head} {
+			if err := os.MkdirAll(filepath.Join(root, "terms"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(root, "terms", "test-terms.md"), terms, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		writeEntry(t, head, "fund", func(m map[string]any) {
+			m["issuerKeys"] = []any{map[string]any{"kid": "fund-1", "publicKey": publicKey}}
+		})
+		if signed {
+			s := submission.Statement{LegalName: "Fund Ltd", TermsVersion: "2026-12-01", TermsPath: "terms/test-terms.md", Assets: []string{"FUND"},
+				PublicKey: publicKey, Kid: "fund-1", Network: "testnet", AdminParty: admin, Signer: "Jane Doe", Title: "Director",
+				Email: "nav@example.com", Date: "2026-12-19"}
+			digest := s.Digest()
+			a := submission.Acceptance{Statement: s.Lines(), Signature: hex.EncodeToString(ecdsa.Sign(key, digest[:]).Serialize())}
+			if err := os.WriteFile(filepath.Join(head, "testnet", "fund", s.FileName()), a.Encode(), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		out, err := summaryOf(t, head, base, 20, issuer.verifier())
+		switch {
+		case !signed && (err == nil || err.Error() != "1 mismatch with issuer data" || !row(out, "testnet/fund/info.json", "mismatch")):
+			t.Errorf("no acceptance: %v\n%s", err, out)
+		case signed && (err != nil || !row(out, "testnet/fund/terms-2026-12-01-fund-1.json", "ok") || row(out, "testnet/fund/info.json", "mismatch")):
+			t.Errorf("signed: %v\n%s", err, out)
+		}
 	}
 }

@@ -224,6 +224,9 @@ func (r *Report) classify(headFiles, baseFiles map[string]file, entries []checke
 		if existed && bytes.Equal(old.data, headFiles[name].data) {
 			continue
 		}
+		if acceptanceFile(name) && len(headFiles[name].data) > maxAcceptanceBytes {
+			r.fail(name, "a terms acceptance is at most 16 KiB")
+		}
 		data := networks[topDir(name)]
 		switch {
 		case !data:
@@ -238,7 +241,7 @@ func (r *Report) classify(headFiles, baseFiles map[string]file, entries []checke
 				r.Added = append(r.Added, asset(c))
 				r.checkLookalike(c, entries)
 			}
-		case !logos[name]:
+		case !logos[name] && !acceptanceFile(name):
 			r.fail(name, "new file is not an info.json or its logo")
 		}
 	}
