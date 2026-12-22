@@ -4,7 +4,7 @@
   "assetKey": "USDC",
   "adminParty": "usdc-admin::1220c1db488129c2daccd3c272d176a80a5b4b06e0079d6c0f2c4068bbba53019b75",
   "instrumentId": "USDC",
-  "issuerName": "Circle",
+  "issuerName": "USDC",
   "name": "USDC",
   "symbol": "USDC",
   "decimals": 6,
