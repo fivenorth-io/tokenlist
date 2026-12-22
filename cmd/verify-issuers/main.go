@@ -104,6 +104,16 @@ func run(root, base, summary string, limit int, v *verifier) error {
 		}
 		results = append(results, v.verify(p, e)...)
 	}
+	accepted, problems, err := submission.CheckTerms(os.DirFS(root), os.DirFS(base))
+	if err != nil {
+		return err
+	}
+	for _, f := range accepted {
+		results = append(results, result{f.Path, "terms", ok, f.Message})
+	}
+	for _, f := range problems {
+		results = append(results, result{f.Path, "terms", mismatch, f.Message})
+	}
 	if summary != "" {
 		if err := appendFile(summary, markdown(results, unchecked)); err != nil {
 			return err

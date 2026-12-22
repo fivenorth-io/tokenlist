@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
@@ -22,13 +23,15 @@ import (
 	"github.com/decred/dcrd/dcrec/secp256k1/v4"
 	"github.com/decred/dcrd/dcrec/secp256k1/v4/ecdsa"
 
+	"github.com/fivenorth-io/tokenlist/submission"
 	"github.com/fivenorth-io/tokenlist/validator"
 )
 
 const usage = `usage:
   issuer-kit key -out <file.pem>
   issuer-kit sign -key <file> -card <info.json> -nav <value> -currency <code> -as-of <time> -expires-at <time>
-  issuer-kit post -url <url> -body <file>`
+  issuer-kit post -url <url> -body <file>
+  issuer-kit accept -key <file> -card <info.json> -terms <file> -legal-name <name> -signer <name> -title <title> -email <address>`
 
 func main() {
 	if err := run(os.Args[1:], os.Stdout, os.Stderr); err != nil {
@@ -83,6 +86,28 @@ func run(args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 		return post(*url, *body, stdout)
+	case "accept":
+		keyFile := fs.String("key", "", "file with the private key")
+		cardFile := fs.String("card", "", "the entry's info.json in this checkout")
+		termsFile := fs.String("terms", "", "the version of the Issuer Terms you accept, a file directly in terms/ of this checkout")
+		var s submission.Statement
+		fs.StringVar(&s.LegalName, "legal-name", "", "the issuer's legal name")
+		fs.StringVar(&s.Signer, "signer", "", "name of the individual who accepts for the issuer")
+		fs.StringVar(&s.Title, "title", "", "the signer's title")
+		fs.StringVar(&s.Email, "email", "", "role address for Loop's notices, on the domain of the entry's website")
+		if err := parse(fs, args[1:]); err != nil {
+			return err
+		}
+		key, err := readKey(*keyFile)
+		if err != nil {
+			return err
+		}
+		name, err := accept(key, *cardFile, *termsFile, s, time.Now())
+		if err != nil {
+			return err
+		}
+		_, err = fmt.Fprintln(stdout, name)
+		return err
 	}
 	return errors.New(usage)
 }
@@ -366,4 +391,108 @@ func post(url, name string, stdout io.Writer) error {
 		return fmt.Errorf("%s didn't answer like an intake", url)
 	}
 	return nil
+}
+
+func accept(key *secp256k1.PrivateKey, cardFile, termsFile string, s submission.Statement, now time.Time) (string, error) {
+	cardPath, err := filepath.Abs(cardFile)
+	if err != nil {
+		return "", err
+	}
+	root := filepath.Dir(filepath.Dir(filepath.Dir(cardPath)))
+	v, err := validator.New()
+	if err != nil {
+		return "", err
+	}
+	entry, err := readEntry(v, root, cardPath)
+	if err != nil {
+		return "", err
+	}
+	s.PublicKey, s.Network, s.AdminParty = publicKey(key), entry.Network, entry.AdminParty
+	for _, k := range entry.IssuerKeys {
+		if k.PublicKey == s.PublicKey {
+			s.Kid = k.Kid
+		}
+	}
+	if s.Kid == "" {
+		return "", fmt.Errorf("%s has no issuerKeys entry for the publicKey %s", cardFile, s.PublicKey)
+	}
+	folders, err := os.ReadDir(filepath.Join(root, entry.Network))
+	if err != nil {
+		return "", err
+	}
+	var websites []string
+	for _, folder := range folders {
+		name := filepath.Join(root, entry.Network, folder.Name(), "info.json")
+		var other struct {
+			AdminParty string                `json:"adminParty"`
+			Website    string                `json:"website"`
+			IssuerKeys []validator.IssuerKey `json:"issuerKeys"`
+		}
+		data, err := os.ReadFile(name)
+		if err != nil || json.Unmarshal(data, &other) != nil || other.AdminParty != s.AdminParty ||
+			!slices.ContainsFunc(other.IssuerKeys, func(k validator.IssuerKey) bool { return k.PublicKey == s.PublicKey }) {
+			continue
+		}
+		listing, err := readEntry(v, root, name)
+		if err != nil {
+			return "", err
+		}
+		s.Assets, websites = append(s.Assets, listing.AssetKey), append(websites, other.Website)
+	}
+	slices.Sort(s.Assets)
+	termsPath, err := filepath.Abs(termsFile)
+	if err != nil {
+		return "", err
+	}
+	terms, err := filepath.Rel(root, termsPath)
+	versions, _ := os.ReadDir(filepath.Join(root, "terms"))
+	if err != nil || !submission.ValidTermsPath(filepath.ToSlash(terms)) || !slices.ContainsFunc(versions, func(e os.DirEntry) bool {
+		return "terms/"+e.Name() == filepath.ToSlash(terms) && e.Type().IsRegular()
+	}) {
+		return "", errors.New(`-terms: give a file directly in terms/ of the card's checkout, by its exact name of letters, digits, ".", "_" and "-"`)
+	}
+	data, err := os.ReadFile(termsPath)
+	if err != nil {
+		return "", err
+	}
+	if s.TermsVersion, err = submission.TermsVersion(data); err != nil {
+		return "", fmt.Errorf("-terms: %s %w", termsFile, err)
+	}
+	s.TermsPath, s.Date = filepath.ToSlash(terms), now.UTC().Format(time.DateOnly)
+	if _, err := submission.ParseStatement(s.Lines()); err != nil {
+		return "", err
+	}
+	for _, website := range websites {
+		if !submission.EmailOnSite(s.Email, website) {
+			return "", fmt.Errorf("-email: %s isn't on the domain of %s", s.Email, website)
+		}
+	}
+	digest := s.Digest()
+	a := submission.Acceptance{Statement: s.Lines(), Signature: hex.EncodeToString(ecdsa.Sign(key, digest[:]).Serialize())}
+	name := filepath.Join(filepath.Dir(cardFile), s.FileName())
+	f, err := os.OpenFile(name, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if err != nil {
+		return "", err
+	}
+	_, err = f.Write(a.Encode())
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(name)
+		return "", err
+	}
+	return name, nil
+}
+
+func readEntry(v *validator.Validator, root, name string) (validator.Entry, error) {
+	data, err := os.ReadFile(name)
+	if err != nil {
+		return validator.Entry{}, err
+	}
+	rel, err := filepath.Rel(root, name)
+	if err != nil {
+		return validator.Entry{}, err
+	}
+	return v.Validate(filepath.ToSlash(rel), data)
 }
