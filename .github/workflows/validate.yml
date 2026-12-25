@@ -12,7 +12,7 @@ env:
   # Loop Wallet pins tokenlist in wallet-backend's go.mod, Loop Data in Lighthouse's app/go.mod.
   # Keep this at the older of the two pins, and bump it only once both apps run the newer
   # version on every network.
-  PINNED_VALIDATOR_VERSION: v0.1.0
+  PINNED_VALIDATOR_VERSION: v0.4.0
 
 jobs:
   validate:
