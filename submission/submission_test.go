@@ -283,6 +283,31 @@ func TestAForkCannotShowAToken(t *testing.T) {
 	}
 }
 
+func TestSummaryShowsNewDescriptions(t *testing.T) {
+	described := func(key, text string) *fstest.MapFile {
+		return &fstest.MapFile{Data: entry(t, func(m map[string]any) {
+			m["assetKey"], m["instrumentId"], m["description"] = key, key, text
+		})}
+	}
+	base := baseRepo(t)
+	for _, name := range []string{"same", "changed", "new"} {
+		base["testnet/"+name+"/assets/logo.png"] = &fstest.MapFile{Data: logo(t)}
+	}
+	head := clone(base)
+	base["testnet/same/info.json"], base["testnet/changed/info.json"] = described("SAME", "A fund."), described("CHANGED", "A fund.")
+	head["testnet/same/info.json"] = &fstest.MapFile{Data: append(described("SAME", "A fund.").Data, '\n')}
+	head["testnet/changed/info.json"] = described("CHANGED", "A bond.")
+	head["testnet/new/info.json"] = described("NEW", "A <b>dollar</b> [coin](https://example.com).")
+	report, err := Check(head, base)
+	if err != nil || len(report.Errors) != 0 {
+		t.Fatalf("%v, %v", report.Errors, err)
+	}
+	want := "### Descriptions\n\n- `testnet/changed/info.json`: A bond.\n- `testnet/new/info.json`: A &lt;b&gt;dollar&lt;/b&gt; \\[coin\\]\\(https://example.com\\).\n\n"
+	if summary := Markdown(report); !strings.Contains(summary, want) {
+		t.Fatalf("want %q in\n%s", want, summary)
+	}
+}
+
 func TestRejectsNewFilesThatAreNotEntriesOrLogos(t *testing.T) {
 	base := baseRepo(t)
 	head := clone(base)

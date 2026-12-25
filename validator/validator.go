@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"path"
 	"strings"
+	"unicode"
 
 	"github.com/fivenorth-io/tokenlist/schema"
 	"github.com/santhosh-tekuri/jsonschema/v5"
@@ -80,6 +81,10 @@ func (v *Validator) Validate(filename string, data []byte) (Entry, error) {
 	entry.IssuerKeys, entry.IssuerFeedID = issuerKeys(fields), issuerFeedID(fields)
 	if err := validateReservedKey(entry); err != nil {
 		return entry, err
+	}
+	description, _ := fields["description"].(string)
+	if strings.ContainsFunc(description, func(r rune) bool { return !unicode.IsPrint(r) }) {
+		return entry, fmt.Errorf("%s: description has characters that aren't printable", filename)
 	}
 	if err := validateProviderOrder(fields); err != nil {
 		return entry, fmt.Errorf("%s: %w", filename, err)

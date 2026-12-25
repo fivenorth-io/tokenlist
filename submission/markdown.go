@@ -22,6 +22,7 @@ func Markdown(r Report) string {
 		}
 		b.WriteString("\n")
 	}
+	findings(&b, "Descriptions", r.Descriptions)
 	paths(&b, "Changed existing files", r.Modified)
 	paths(&b, "Deleted files", r.Deleted)
 	paths(&b, "Changes outside asset folders (need a code owner)", r.NonData)

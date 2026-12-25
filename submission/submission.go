@@ -32,6 +32,7 @@ type Report struct {
 	Errors                     []Finding
 	Warnings                   []Finding
 	Added                      []Asset
+	Descriptions               []Finding
 	Modified, Deleted, NonData []string
 }
 
@@ -40,6 +41,7 @@ var networks = map[string]bool{"mainnet": true, "devnet": true, "testnet": true}
 type document struct {
 	Symbol      string `json:"symbol"`
 	Name        string `json:"name"`
+	Description string `json:"description"`
 	Website     string `json:"website"`
 	RegistryURL string `json:"registryUrl"`
 	Wallet      struct {
@@ -247,6 +249,12 @@ func (r *Report) checkFlags(baseFiles map[string]file, previous []validator.Entr
 	}
 }
 
+func (r *Report) describe(c checked, before []byte) {
+	if text := c.doc.Description; text != "" && text != readable(before).Description {
+		r.Descriptions = append(r.Descriptions, Finding{c.entry.Path, text})
+	}
+}
+
 func readable(data []byte) document {
 	var doc document
 	if json.Unmarshal(data, &doc) != nil {
@@ -275,11 +283,13 @@ func (r *Report) classify(headFiles, baseFiles map[string]file, entries []checke
 		case existed:
 			r.Modified = append(r.Modified, name)
 			if c, ok := byPath[name]; ok {
+				r.describe(c, old.data)
 				r.checkLookalike(c, entries)
 			}
 		case path.Base(name) == "info.json":
 			if c, ok := byPath[name]; ok {
 				r.Added = append(r.Added, asset(c))
+				r.describe(c, nil)
 				r.checkLookalike(c, entries)
 			}
 		case !logos[name] && !acceptanceFile(name):
