@@ -104,6 +104,19 @@ func TestInvalidMetadata(t *testing.T) {
 	}
 }
 
+func TestSchemaErrorsNameTheField(t *testing.T) {
+	v := newValidator(t)
+	for want, mutate := range map[string]func(map[string]any){
+		"testnet/beth/info.json: /decimals: must be <= 10 but found 11":           func(m map[string]any) { m["decimals"] = 11 },
+		"testnet/beth/info.json: missing properties: 'name'":                      func(m map[string]any) { delete(m, "name") },
+		"testnet/beth/info.json: /wallet: missing properties: 'visibleByDefault'": func(m map[string]any) { m["wallet"] = map[string]any{"enabled": true} },
+	} {
+		if _, err := v.Validate("testnet/beth/info.json", metadata(t, mutate)); err == nil || err.Error() != want {
+			t.Errorf("got %v, want %q", err, want)
+		}
+	}
+}
+
 func TestRepository(t *testing.T) {
 	v := newValidator(t)
 	root := fstest.MapFS{

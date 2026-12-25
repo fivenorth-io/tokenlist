@@ -4,6 +4,7 @@ package validator
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image/png"
 	"io"
@@ -57,7 +58,7 @@ func (v *Validator) Validate(filename string, data []byte) (Entry, error) {
 		return entry, fmt.Errorf("%s: %w", filename, err)
 	}
 	if err := v.schema.Validate(value); err != nil {
-		return entry, fmt.Errorf("%s: %w", filename, err)
+		return entry, fmt.Errorf("%s: %s", filename, schemaReason(err))
 	}
 	// Match the integer decoding used by registry consumers, not just JSON Schema's numeric equality.
 	var integers struct {
@@ -103,6 +104,18 @@ func (v *Validator) Validate(filename string, data []byte) (Entry, error) {
 		return entry, fmt.Errorf("%s: %w", filename, err)
 	}
 	return entry, nil
+}
+
+// schemaReason names the field and its problem, without the local path that the schema library adds.
+func schemaReason(err error) string {
+	var problem *jsonschema.ValidationError
+	if !errors.As(err, &problem) {
+		return err.Error()
+	}
+	for len(problem.Causes) > 0 {
+		problem = problem.Causes[0]
+	}
+	return strings.TrimPrefix(problem.InstanceLocation+": "+problem.Message, ": ")
 }
 
 // ValidateSet checks uniqueness and issuer consistency within each network. Asset keys must stay
