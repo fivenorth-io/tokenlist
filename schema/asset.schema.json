@@ -13,6 +13,7 @@
     "issuerName": {"$ref": "#/definitions/text"},
     "name": {"$ref": "#/definitions/text"},
     "symbol": {"allOf": [{"$ref": "#/definitions/text"}], "maxLength": 64},
+    "description": {"type": "string", "maxLength": 140, "pattern": "^\\S(?:.*\\S)?$", "description": "What the token is, in one plain line of printable characters."},
     "decimals": {"type": "integer", "minimum": 0, "maximum": 10, "description": "Use integer notation."},
     "logo": {"type": "string", "maxLength": 256, "pattern": "\\.[pP][nN][gG]$", "description": "Relative PNG path. Square, 128-1024 pixels, at most 2 MB."},
     "website": {"$ref": "#/definitions/https"},
