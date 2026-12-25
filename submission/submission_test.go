@@ -232,6 +232,57 @@ func TestKeepsAKeysCodec(t *testing.T) {
 	}
 }
 
+func flags(visible, listed bool) func(map[string]any) {
+	return func(m map[string]any) {
+		otherIssuer("FUND")(m)
+		m["wallet"] = map[string]any{"enabled": true, "visibleByDefault": visible}
+		m["data"] = map[string]any{"listed": listed}
+	}
+}
+
+func TestAForkCannotShowAToken(t *testing.T) {
+	const fund, moved = "testnet/fund/info.json", "testnet/moved/info.json"
+	both := "set wallet.visibleByDefault and data.listed to false; we turn them on after we've looked at the token"
+	for _, tc := range []struct {
+		name       string
+		base, head func(map[string]any)
+		path, want string
+	}{
+		{"new and hidden", nil, flags(false, false), fund, ""},
+		{"new, visible and listed", nil, flags(true, true), fund, both},
+		{"new and visible", nil, flags(true, false), fund, "set wallet.visibleByDefault to false; we turn it on after we've looked at the token"},
+		{"new and listed", nil, flags(false, true), fund, "set data.listed to false; we turn it on after we've looked at the token"},
+		{"turned on", flags(false, false), flags(true, true), fund, both},
+		{"one of them turned on", flags(true, false), flags(true, true), fund, "set data.listed to false; we turn it on after we've looked at the token"},
+		{"turned on in another folder", flags(false, false), flags(true, true), moved, both},
+		{"already on", flags(true, true), func(m map[string]any) { flags(true, true)(m); m["name"] = "New name" }, fund, ""},
+		{"already on in another folder", flags(true, true), flags(true, true), moved, ""},
+		{"turned off", flags(true, true), flags(false, false), fund, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := baseRepo(t)
+			head := clone(base)
+			if tc.base != nil {
+				base[fund] = &fstest.MapFile{Data: entry(t, tc.base)}
+				base["testnet/fund/assets/logo.png"] = &fstest.MapFile{Data: logo(t)}
+			}
+			head[tc.path] = &fstest.MapFile{Data: entry(t, tc.head)}
+			head[strings.Replace(tc.path, "info.json", "assets/logo.png", 1)] = &fstest.MapFile{Data: logo(t)}
+			ours, err := Check(head, base)
+			if err != nil || len(ours.Errors) != 0 {
+				t.Fatalf("from our own branch: %v, %v", ours.Errors, err)
+			}
+			report, err := CheckFork(head, base)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.want == "" && len(report.Errors) != 0 || tc.want != "" && (len(report.Errors) != 1 || report.Errors[0] != Finding{tc.path, tc.want}) {
+				t.Fatalf("want %q, got %v", tc.want, report.Errors)
+			}
+		})
+	}
+}
+
 func TestRejectsNewFilesThatAreNotEntriesOrLogos(t *testing.T) {
 	base := baseRepo(t)
 	head := clone(base)

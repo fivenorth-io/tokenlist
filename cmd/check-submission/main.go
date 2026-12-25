@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"flag"
 	"fmt"
 	"io/fs"
@@ -14,19 +15,27 @@ func main() {
 	root := flag.String("root", ".", "tokenlist checkout to check")
 	base := flag.String("base", "", "base checkout; enables the rules that need a diff")
 	summary := flag.String("summary", "", "file to append the Markdown summary to, such as $GITHUB_STEP_SUMMARY")
+	fork := flag.Bool("fork", false, "the PR comes from a fork, so it can't turn on visibleByDefault or listed; needs -base")
 	flag.Parse()
-	if err := run(*root, *base, *summary); err != nil {
+	if err := run(*root, *base, *summary, *fork); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
 }
 
-func run(root, base, summary string) error {
+func run(root, base, summary string, fork bool) error {
 	var baseFS fs.FS
 	if base != "" {
 		baseFS = os.DirFS(base)
 	}
-	report, err := submission.Check(os.DirFS(root), baseFS)
+	check := submission.Check
+	if fork {
+		if base == "" {
+			return errors.New("-fork needs -base")
+		}
+		check = submission.CheckFork
+	}
+	report, err := check(os.DirFS(root), baseFS)
 	if err != nil {
 		return err
 	}
