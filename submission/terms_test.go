@@ -178,6 +178,32 @@ func TestTermsVersion(t *testing.T) {
 	}
 }
 
+func TestTermsFilesEndInTheStatementOfTheKit(t *testing.T) {
+	files, err := os.ReadDir("../terms")
+	if err != nil || len(files) == 0 {
+		t.Fatalf("%d terms files, %v", len(files), err)
+	}
+	for _, f := range files {
+		name := "terms/" + f.Name()
+		data, err := os.ReadFile("../" + name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		version, err := TermsVersion(data)
+		if err != nil || !ValidTermsPath(name) {
+			t.Errorf("%s: version %q, %v", name, version, err)
+		}
+		want := Statement{LegalName: "[Issuer legal name]", TermsVersion: version, TermsPath: name}.Lines()[0]
+		for _, label := range statementLabels {
+			want += "\n" + strings.TrimSpace(label)
+		}
+		got := strings.Join(strings.FieldsFunc(strings.ReplaceAll(string(data), "’", "'"), func(r rune) bool { return r == '\r' || r == '\n' }), "\n")
+		if !strings.HasSuffix(got, "\n"+want) {
+			t.Errorf("%s doesn't end in\n%s", name, want)
+		}
+	}
+}
+
 func TestEmailOnSite(t *testing.T) {
 	for _, tc := range []struct {
 		email, website string

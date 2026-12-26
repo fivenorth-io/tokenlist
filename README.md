@@ -84,7 +84,7 @@ The answer has a `status`. `accepted` means the NAV is the entry's latest, `pend
 A PR that puts an issuer key on an entry, as a new key or a replacement, needs the issuer's acceptance of the Loop Issuer Terms, signed with that key. Each version of the terms is its own file in `terms/` and never changes. Once the entry lists the key, sign the acceptance of the version you accept with the kit:
 
 ```sh
-go run ./cmd/issuer-kit accept -key ~/usty-1.pem -card mainnet/usty/info.json -terms terms/<version file> \
+go run ./cmd/issuer-kit accept -key ~/usty-1.pem -card mainnet/usty/info.json -terms terms/issuer-terms-v1.md \
   -legal-name "USTY Issuer Ltd" -signer "Jane Doe" -title "Chief Executive Officer" -email nav@usty.example
 ```
 
