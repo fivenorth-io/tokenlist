@@ -2,12 +2,19 @@ package main
 
 import (
 	"bytes"
+	"encoding/hex"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/decred/dcrd/dcrec/secp256k1/v4"
+	"github.com/decred/dcrd/dcrec/secp256k1/v4/ecdsa"
+
+	"github.com/fivenorth-io/tokenlist/submission"
 )
 
 func TestRunWritesSummaryAndFailsOnErrors(t *testing.T) {
@@ -69,6 +76,60 @@ func TestRunForAFork(t *testing.T) {
 	}
 	if err := run(head, "", "", true); err == nil || err.Error() != "-fork needs -base" {
 		t.Fatalf("without a base: %v", err)
+	}
+}
+
+func TestRunWantsATermsAcceptanceForANewKey(t *testing.T) {
+	head, base := t.TempDir(), t.TempDir()
+	for _, root := range []string{head, base} {
+		copyTree(t, "../../mainnet/usdcx", filepath.Join(root, "mainnet", "usdcx"))
+		copyTree(t, "../../submission/testdata", filepath.Join(root, "terms"))
+	}
+	name := filepath.Join(head, "mainnet", "usdcx", "info.json")
+	data, err := os.ReadFile(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var card map[string]any
+	if err := json.Unmarshal(data, &card); err != nil {
+		t.Fatal(err)
+	}
+	key := secp256k1.PrivKeyFromBytes(bytes.Repeat([]byte{1}, 32))
+	publicKey := "3056301006072a8648ce3d020106052b8104000a034200" + hex.EncodeToString(key.PubKey().SerializeUncompressed())
+	card["website"] = "https://example.com"
+	card["issuerKeys"] = []any{map[string]any{"kid": "usdcx-1", "publicKey": publicKey}}
+	if data, err = json.Marshal(card); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(name, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	summary := filepath.Join(t.TempDir(), "summary.md")
+	for _, fork := range []bool{false, true} {
+		if err := run(head, base, summary, fork); err == nil || err.Error() != "1 error in 1 entries" {
+			t.Fatalf("no acceptance, fork %v: %v", fork, err)
+		}
+	}
+	if data, _ = os.ReadFile(summary); !strings.Contains(string(data), "needs a terms acceptance") {
+		t.Fatalf("summary misses the acceptance:\n%s", data)
+	}
+	if err := run(head, "", "", false); err != nil {
+		t.Fatalf("without a base: %v", err)
+	}
+
+	s := submission.Statement{LegalName: "Fund Ltd", TermsVersion: "2026-12-01", TermsPath: "terms/test-terms.md", Assets: []string{card["assetKey"].(string)},
+		PublicKey: publicKey, Kid: "usdcx-1", Network: "mainnet", AdminParty: card["adminParty"].(string), Signer: "Jane Doe", Title: "Director",
+		Email: "nav@example.com", Date: "2026-12-19"}
+	digest := s.Digest()
+	a := submission.Acceptance{Statement: s.Lines(), Signature: hex.EncodeToString(ecdsa.Sign(key, digest[:]).Serialize())}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(name), s.FileName()), a.Encode(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, fork := range []bool{false, true} {
+		if err := run(head, base, "", fork); err != nil {
+			t.Fatalf("signed, fork %v: %v", fork, err)
+		}
 	}
 }
 
