@@ -54,6 +54,7 @@ An issuer can serve `/.well-known/loop-issuer.json` on the host of its entries' 
 - `keys` lists the keys the issuer signs prices with, with the same `kid`, `publicKey`, and `codec` as the entry's `issuerKeys`. `codec` is optional in both, and leaving it out means `v2-datapoint-hash`. `validFrom` and `validUntil` are optional UTC times ending in `Z`. A key Loop Data can't read is skipped.
 - Values compare exactly. Unknown fields are ignored.
 - Loop Data trusts a key for an entry's prices only while both the entry's `issuerKeys` and the file list it, and the file lists the entry's admin party and instrument for its network. It reads the file every hour. Taking a key out of the file, or answering 404 or 410, drops it at the next read. Any other answer it can't use, like a timeout, a 5xx or a page that isn't the file, keeps the last answer for 24 hours. An entry with `"listed": false` gets no trusted keys.
+- If a key is compromised, write to support@fivenorth.io with "issuer key" in the subject and take the key out of the file.
 
 ## Issuer Kit
 
