@@ -54,6 +54,7 @@ An issuer can serve `/.well-known/loop-issuer.json` on the host of its entries' 
 - `keys` lists the keys the issuer signs prices with, with the same `kid`, `publicKey`, and `codec` as the entry's `issuerKeys`. `codec` is optional in both, and leaving it out means `v2-datapoint-hash`. `validFrom` and `validUntil` are optional UTC times ending in `Z`. A key Loop Data can't read is skipped.
 - Values compare exactly. Unknown fields are ignored.
 - Loop Data trusts a key for an entry's prices only while both the entry's `issuerKeys` and the file list it, and the file lists the entry's admin party and instrument for its network. It reads the file every hour. Taking a key out of the file, or answering 404 or 410, drops it at the next read. Any other answer it can't use, like a timeout, a 5xx or a page that isn't the file, keeps the last answer for 24 hours. An entry with `"listed": false` gets no trusted keys.
+- If a key is compromised, write to support@fivenorth.io with "issuer key" in the subject and take the key out of the file.
 
 ## Issuer Kit
 
@@ -84,7 +85,7 @@ The answer has a `status`. `accepted` means the NAV is the entry's latest, `pend
 A PR that puts an issuer key on an entry, as a new key or a replacement, needs the issuer's acceptance of the Loop Issuer Terms, signed with that key. Each version of the terms is its own file in `terms/` and never changes. Once the entry lists the key, sign the acceptance of the version you accept with the kit:
 
 ```sh
-go run ./cmd/issuer-kit accept -key ~/usty-1.pem -card mainnet/usty/info.json -terms terms/<version file> \
+go run ./cmd/issuer-kit accept -key ~/usty-1.pem -card mainnet/usty/info.json -terms terms/issuer-terms-v1.md \
   -legal-name "USTY Issuer Ltd" -signer "Jane Doe" -title "Chief Executive Officer" -email nav@usty.example
 ```
 

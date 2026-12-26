@@ -39,6 +39,13 @@ func run(root, base, summary string, fork bool) error {
 	if err != nil {
 		return err
 	}
+	if baseFS != nil {
+		_, problems, err := submission.CheckTerms(os.DirFS(root), baseFS)
+		if err != nil {
+			return err
+		}
+		report.Errors = append(report.Errors, problems...)
+	}
 	if summary != "" {
 		f, err := os.OpenFile(summary, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 		if err != nil {
