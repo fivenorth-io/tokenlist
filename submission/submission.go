@@ -32,6 +32,7 @@ type Report struct {
 	Errors                     []Finding
 	Warnings                   []Finding
 	Added                      []Asset
+	Descriptions               []Finding
 	Modified, Deleted, NonData []string
 }
 
@@ -40,6 +41,7 @@ var networks = map[string]bool{"mainnet": true, "devnet": true, "testnet": true}
 type document struct {
 	Symbol      string `json:"symbol"`
 	Name        string `json:"name"`
+	Description string `json:"description"`
 	Website     string `json:"website"`
 	RegistryURL string `json:"registryUrl"`
 	Wallet      struct {
@@ -66,7 +68,12 @@ type checked struct {
 }
 
 // Check reports every problem in head. A nil base skips the rules that need a diff.
-func Check(head, base fs.FS) (Report, error) {
+func Check(head, base fs.FS) (Report, error) { return check(head, base, false) }
+
+// CheckFork is Check for a PR from a fork, which can't turn on wallet.visibleByDefault or data.listed.
+func CheckFork(head, base fs.FS) (Report, error) { return check(head, base, true) }
+
+func check(head, base fs.FS, fork bool) (Report, error) {
 	var report Report
 	v, err := validator.New()
 	if err != nil {
@@ -123,6 +130,9 @@ func Check(head, base fs.FS) (Report, error) {
 	}
 	report.checkTransition(previous, entries)
 	report.checkCodecs(baseFiles, entries)
+	if fork {
+		report.checkFlags(baseFiles, previous, entries)
+	}
 	report.classify(headFiles, baseFiles, entries, logos)
 	return report, nil
 }
@@ -214,6 +224,45 @@ func (r *Report) checkCodecs(baseFiles map[string]file, entries []checked) {
 	}
 }
 
+func (r *Report) checkFlags(baseFiles map[string]file, previous []validator.Entry, entries []checked) {
+	for _, c := range entries {
+		var old document
+		for _, e := range previous {
+			if e.Network == c.entry.Network && e.AdminParty == c.entry.AdminParty && e.InstrumentID == c.entry.InstrumentID {
+				old = readable(baseFiles[e.Path].data)
+			}
+		}
+		flags, it := []string{}, "it"
+		if c.doc.Wallet.VisibleByDefault && !old.Wallet.VisibleByDefault {
+			flags = append(flags, "wallet.visibleByDefault")
+		}
+		if c.doc.Data.Listed && !old.Data.Listed {
+			flags = append(flags, "data.listed")
+		}
+		if len(flags) == 0 {
+			continue
+		}
+		if len(flags) > 1 {
+			it = "them"
+		}
+		r.fail(c.entry.Path, fmt.Sprintf("set %s to false; we turn %s on after we've looked at the token", strings.Join(flags, " and "), it))
+	}
+}
+
+func (r *Report) describe(c checked, before []byte) {
+	if text := c.doc.Description; text != "" && text != readable(before).Description {
+		r.Descriptions = append(r.Descriptions, Finding{c.entry.Path, text})
+	}
+}
+
+func readable(data []byte) document {
+	var doc document
+	if json.Unmarshal(data, &doc) != nil {
+		return document{}
+	}
+	return doc
+}
+
 func (r *Report) classify(headFiles, baseFiles map[string]file, entries []checked, logos map[string]bool) {
 	byPath := map[string]checked{}
 	for _, c := range entries {
@@ -234,11 +283,13 @@ func (r *Report) classify(headFiles, baseFiles map[string]file, entries []checke
 		case existed:
 			r.Modified = append(r.Modified, name)
 			if c, ok := byPath[name]; ok {
+				r.describe(c, old.data)
 				r.checkLookalike(c, entries)
 			}
 		case path.Base(name) == "info.json":
 			if c, ok := byPath[name]; ok {
 				r.Added = append(r.Added, asset(c))
+				r.describe(c, nil)
 				r.checkLookalike(c, entries)
 			}
 		case !logos[name] && !acceptanceFile(name):

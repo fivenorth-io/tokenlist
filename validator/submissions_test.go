@@ -71,6 +71,41 @@ func TestSubmissionTextLimits(t *testing.T) {
 	}
 }
 
+func TestDescription(t *testing.T) {
+	v := newValidator(t)
+	for _, tc := range []struct {
+		name  string
+		value any
+		valid bool
+	}{
+		{"one line", "A dollar stablecoin issued by Circle.", true},
+		{"one character", "A", true},
+		{"140 characters", strings.Repeat("é", 140), true},
+		{"141 characters", strings.Repeat("a", 141), false},
+		{"empty", "", false},
+		{"space in front", " A stablecoin", false},
+		{"space behind", "A stablecoin ", false},
+		{"two lines", "A stablecoin\nBuy now", false},
+		{"line break at the end", "A stablecoin\n", false},
+		{"carriage return", "A stablecoin\rBuy now", false},
+		{"tab", "A\tstablecoin", false},
+		{"line separator", "A stablecoin\u2028Buy now", false},
+		{"next line", "A stablecoin\u0085Buy now", false},
+		{"text direction", "A stablecoin \u202enioc", false},
+		{"zero width space", "A stable\u200bcoin", false},
+		{"invisible tag", "A stablecoin\U000e0041", false},
+		{"number", 1, false},
+		{"null", nil, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := v.Validate("testnet/beth/info.json", metadata(t, func(m map[string]any) { m["description"] = tc.value }))
+			if (err == nil) != tc.valid {
+				t.Fatalf("valid=%v: %v", tc.valid, err)
+			}
+		})
+	}
+}
+
 func TestReservedKeys(t *testing.T) {
 	v := newValidator(t)
 	for _, key := range reservedKeys {

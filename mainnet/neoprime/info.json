@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "network": "mainnet",
+  "assetKey": "NEOPRIME",
+  "adminParty": "Neoprime-1::12208ee00572aea3304ebb12e34320769ea4b421911c9b658a999e0e64ee8a070972",
+  "instrumentId": "NEOPRIME",
+  "issuerName": "Neoprime Capital",
+  "name": "NEOPRIME",
+  "symbol": "NEOPRIME",
+  "decimals": 10,
+  "logo": "logo.png",
+  "website": "https://neoprime.cc/",
+  "registryUrl": "https://api.utilities.digitalasset.com/api/token-standard/v0/registrars/Neoprime-1::12208ee00572aea3304ebb12e34320769ea4b421911c9b658a999e0e64ee8a070972/registry",
+  "wallet": {
+    "enabled": true,
+    "visibleByDefault": false
+  },
+  "data": {
+    "listed": false
+  },
+  "pricing": {
+    "type": "none"
+  }
+}

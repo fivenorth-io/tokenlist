@@ -12,7 +12,7 @@ env:
   # Loop Wallet pins tokenlist in wallet-backend's go.mod, Loop Data in Lighthouse's app/go.mod.
   # Keep this at the older of the two pins, and bump it only once both apps run the newer
   # version on every network.
-  PINNED_VALIDATOR_VERSION: v0.1.0
+  PINNED_VALIDATOR_VERSION: v0.4.0
 
 jobs:
   validate:
@@ -49,12 +49,18 @@ jobs:
           fi
       - name: Check the submission with the base branch rules
         if: github.event_name == 'pull_request'
+        env:
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
           if [ ! -x "$RUNNER_TEMP/base/check-submission" ]; then
             echo "::notice::The base branch has no check-submission yet."
             exit 0
           fi
-          "$RUNNER_TEMP/base/check-submission" -root tokenlist -base tokenlist-base -summary "$GITHUB_STEP_SUMMARY"
+          fork=
+          if [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
+            fork=-fork
+          fi
+          "$RUNNER_TEMP/base/check-submission" $fork -root tokenlist -base tokenlist-base -summary "$GITHUB_STEP_SUMMARY"
       - name: Validate PR metadata with the base branch validator
         if: github.event_name == 'pull_request'
         run: '"$RUNNER_TEMP/base/validate-assets" -root tokenlist -base tokenlist-base'

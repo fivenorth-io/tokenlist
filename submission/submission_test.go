@@ -232,6 +232,82 @@ func TestKeepsAKeysCodec(t *testing.T) {
 	}
 }
 
+func flags(visible, listed bool) func(map[string]any) {
+	return func(m map[string]any) {
+		otherIssuer("FUND")(m)
+		m["wallet"] = map[string]any{"enabled": true, "visibleByDefault": visible}
+		m["data"] = map[string]any{"listed": listed}
+	}
+}
+
+func TestAForkCannotShowAToken(t *testing.T) {
+	const fund, moved = "testnet/fund/info.json", "testnet/moved/info.json"
+	both := "set wallet.visibleByDefault and data.listed to false; we turn them on after we've looked at the token"
+	for _, tc := range []struct {
+		name       string
+		base, head func(map[string]any)
+		path, want string
+	}{
+		{"new and hidden", nil, flags(false, false), fund, ""},
+		{"new, visible and listed", nil, flags(true, true), fund, both},
+		{"new and visible", nil, flags(true, false), fund, "set wallet.visibleByDefault to false; we turn it on after we've looked at the token"},
+		{"new and listed", nil, flags(false, true), fund, "set data.listed to false; we turn it on after we've looked at the token"},
+		{"turned on", flags(false, false), flags(true, true), fund, both},
+		{"one of them turned on", flags(true, false), flags(true, true), fund, "set data.listed to false; we turn it on after we've looked at the token"},
+		{"turned on in another folder", flags(false, false), flags(true, true), moved, both},
+		{"already on", flags(true, true), func(m map[string]any) { flags(true, true)(m); m["name"] = "New name" }, fund, ""},
+		{"already on in another folder", flags(true, true), flags(true, true), moved, ""},
+		{"turned off", flags(true, true), flags(false, false), fund, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base := baseRepo(t)
+			head := clone(base)
+			if tc.base != nil {
+				base[fund] = &fstest.MapFile{Data: entry(t, tc.base)}
+				base["testnet/fund/assets/logo.png"] = &fstest.MapFile{Data: logo(t)}
+			}
+			head[tc.path] = &fstest.MapFile{Data: entry(t, tc.head)}
+			head[strings.Replace(tc.path, "info.json", "assets/logo.png", 1)] = &fstest.MapFile{Data: logo(t)}
+			ours, err := Check(head, base)
+			if err != nil || len(ours.Errors) != 0 {
+				t.Fatalf("from our own branch: %v, %v", ours.Errors, err)
+			}
+			report, err := CheckFork(head, base)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.want == "" && len(report.Errors) != 0 || tc.want != "" && (len(report.Errors) != 1 || report.Errors[0] != Finding{tc.path, tc.want}) {
+				t.Fatalf("want %q, got %v", tc.want, report.Errors)
+			}
+		})
+	}
+}
+
+func TestSummaryShowsNewDescriptions(t *testing.T) {
+	described := func(key, text string) *fstest.MapFile {
+		return &fstest.MapFile{Data: entry(t, func(m map[string]any) {
+			m["assetKey"], m["instrumentId"], m["description"] = key, key, text
+		})}
+	}
+	base := baseRepo(t)
+	for _, name := range []string{"same", "changed", "new"} {
+		base["testnet/"+name+"/assets/logo.png"] = &fstest.MapFile{Data: logo(t)}
+	}
+	head := clone(base)
+	base["testnet/same/info.json"], base["testnet/changed/info.json"] = described("SAME", "A fund."), described("CHANGED", "A fund.")
+	head["testnet/same/info.json"] = &fstest.MapFile{Data: append(described("SAME", "A fund.").Data, '\n')}
+	head["testnet/changed/info.json"] = described("CHANGED", "A bond.")
+	head["testnet/new/info.json"] = described("NEW", "A <b>dollar</b> [coin](https://example.com).")
+	report, err := Check(head, base)
+	if err != nil || len(report.Errors) != 0 {
+		t.Fatalf("%v, %v", report.Errors, err)
+	}
+	want := "### Descriptions\n\n- `testnet/changed/info.json`: A bond.\n- `testnet/new/info.json`: A &lt;b&gt;dollar&lt;/b&gt; \\[coin\\]\\(https://example.com\\).\n\n"
+	if summary := Markdown(report); !strings.Contains(summary, want) {
+		t.Fatalf("want %q in\n%s", want, summary)
+	}
+}
+
 func TestRejectsNewFilesThatAreNotEntriesOrLogos(t *testing.T) {
 	base := baseRepo(t)
 	head := clone(base)
