@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "network": "mainnet",
+  "assetKey": "YESSAH",
+  "adminParty": "supa-registrar::12205c9e7df3ce671bc5e285120cb6e4dfae5ee3029c04fa82f1cd828c5e7197d882",
+  "instrumentId": "YESSAH-2C8BE7AFF93C1425775EEB7C",
+  "issuerName": "Supanova",
+  "name": "Yessah Blessah",
+  "symbol": "YESSAH",
+  "decimals": 10,
+  "logo": "logo.png",
+  "website": "https://yessah-token.com/",
+  "registryUrl": "https://api.utilities.digitalasset.com/api/token-standard/v0/registrars/supa-registrar::12205c9e7df3ce671bc5e285120cb6e4dfae5ee3029c04fa82f1cd828c5e7197d882/registry",
+  "wallet": {
+    "enabled": true,
+    "visibleByDefault": false
+  },
+  "data": {
+    "listed": false
+  },
+  "pricing": {
+    "type": "none"
+  }
+}
