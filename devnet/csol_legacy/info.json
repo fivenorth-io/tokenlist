@@ -5,7 +5,7 @@
   "adminParty": "rails-csol-dev::12200b6de051e66bacd250de4bc76292e9d0ef71b478d7c11e49799b8e26f853493e",
   "instrumentId": "cSOL",
   "issuerName": "onRails",
-  "name": "cSOL",
+  "name": "cSOL (old)",
   "symbol": "cSOL",
   "decimals": 10,
   "logo": "logo.png",
